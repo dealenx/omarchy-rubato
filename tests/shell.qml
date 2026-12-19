@@ -126,6 +126,12 @@ ShellRoot {
       root.check(ipc.ran, "missing IPC handler")
       console.log("RUBATO_COUNTS", ipc.output)
       if (Quickshell.env("RUBATO_LIVE") !== "1") {
+        if (Quickshell.env("RUBATO_BUS_TEST") === "history") {
+          root.service.players = [fixture]
+          root.check(root.service.setHistory("record"), "record consent")
+          historyTest.start()
+          return
+        }
         if (Quickshell.env("RUBATO_BUS_TEST") === "focus") {
           root.check(root.service.audio.sink?.name === "TestHeadphones" && root.service.audio.route, "private output")
           root.service.update("interruption", "mode", "resume")
@@ -185,6 +191,61 @@ ShellRoot {
       }
       console.log("RUBATO_PASS")
       Qt.quit()
+    }
+  }
+
+  Connections {
+    target: root.service?.history ?? null
+    function onRowsChanged() {
+      if (historyTest.deleting) root.check(!target.rows.length, "stale worker restored deleted history")
+    }
+  }
+  Timer {
+    id: historyTest
+    interval: 500
+    repeat: true
+    property int step: 0
+    property bool deleting: false
+    onTriggered: {
+      const s = root.service
+      const h = s.history
+      switch (step++) {
+        case 0:
+          root.check(h.recording && !h.local && !h.rows.length, "session-only consent")
+          fixture.identity = "Firefox"
+          break
+        case 1:
+          root.check(!h.eligible.length && !Object.keys(h.observed).length, "browser excluded")
+          fixture.identity = "Fixture"
+          break
+        case 2:
+          root.check(h.eligible.length === 1 && !h.rows.length, "delayed recording")
+          fixture.trackTitle = "Revised"
+          interval = 31000
+          break
+        case 3:
+          root.check(h.rows.length === 1 && h.rows[0].title === "Revised", "record after sustained playback")
+          interval = 500
+          s.update("privacy", "remoteArtwork", true)
+          break
+        case 4:
+          root.check(h.rows.length === 1, "artwork permission preserves session history")
+          s.update("privacy", "historyScope", "local")
+          break
+        case 5:
+          root.check(h.local && !h.rows.length, "no transfer of previous session history")
+          h.enqueue("append", {add:{app:"fixture", title:"Temporary", artist:"Artist", at:Math.floor(Date.now()/1000)}})
+          deleting = true
+          h.clear("")
+          interval = 1200
+          break
+        case 6:
+          root.check(!h.rows.length && !h.failed && !h.queue.length, "clear during write")
+          s.setHistory("never")
+          root.check(!h.recording, "opt out")
+          console.log("RUBATO_PASS history lifecycle")
+          Qt.quit()
+      }
     }
   }
 

@@ -13,6 +13,7 @@ bash tests/lint.sh
 bash tests/smoke.sh
 bash tests/smoke.sh --mpris
 bash tests/smoke.sh --focus
+bash tests/smoke.sh --history
 bash tests/smoke.sh --audio
 bash tests/smoke.sh --host /tmp/rubato-host.png
 bash tests/smoke.sh --panel /tmp/rubato.png preview
@@ -40,6 +41,10 @@ bash tests/smoke.sh --benchmark 30
   another interruption with a default output change. The second cycle must
   leave both players paused. This simulates a sink switch, not a physical
   jack disconnect on a single sink.
+- History mode takes about 36 seconds. It waits through the real 30-second
+  recording threshold, checks browser exclusion and metadata changes, then
+  clears history while a helper write is in flight. The test checks that
+  stale rows stay hidden and the temporary history file is gone.
 - Audio mode uses pw-cli and pw-dump to create and inspect three disconnected
   nodes. Two playback streams have identical labels. Only the selected node
   may change volume and mute. The other playback stream and the capture

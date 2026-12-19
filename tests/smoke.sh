@@ -38,6 +38,10 @@ else
     export RUBATO_BUS_TEST=1
     runner+=(/usr/bin/python3 -B tests/mpris.py)
   fi
+  if [[ ${1:-} == --history ]]; then
+    export RUBATO_BUS_TEST=history
+    limit=50
+  fi
   if [[ ${1:-} == --benchmark ]]; then
     seconds=${2:-5}
     [[ "$seconds" =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
@@ -109,4 +113,7 @@ ART
 fi
 timeout -k 1 "$limit" "${runner[@]}" qs -p "$work/config" --no-color 2>&1 | tee "$work/log"
 grep -q RUBATO_PASS "$work/log"
+if [[ ${1:-} == --history ]]; then
+  [[ ! -e "$work/state/omarchy-rubato/history.json" ]]
+fi
 if grep -Eq "TypeError|ReferenceError|Error:|Binding loop|WARN scene|ERROR" "$work/log"; then exit 1; fi

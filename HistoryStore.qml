@@ -36,6 +36,8 @@ Item {
     }
   }
   function clear(app) {
+    // An older read or append may still complete before deletion reaches disk.
+    generation++
     rows = app ? rows.filter(r => r.app !== app) : []
     if (!app || local) enqueue(app ? "remove" : "clear", {remove: app || ""})
   }
@@ -45,7 +47,8 @@ Item {
     queue = queue.filter(r => r.operation === "clear" || r.operation === "remove")
     if (local && recording) enqueue("read")
   }
-  readonly property string policyKey: JSON.stringify([privacy, recording])
+  readonly property string policyKey: JSON.stringify([recording, local, privacy.retentionDays,
+    privacy.excludeBrowsers, privacy.excludedApplications])
   onPolicyKeyChanged: Qt.callLater(reset)
 
   // Keep timers by live instance and track, independent of metadata updates.
