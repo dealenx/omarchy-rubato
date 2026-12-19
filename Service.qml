@@ -51,12 +51,16 @@ Item {
     const copy = Object.assign({}, entry, {schema: 1})
     copy[group] = Object.assign({}, entry[group])
     copy[group][key] = value
+    if (group === "privacy" && key === "remoteArtwork" && entry.appearance?.remoteArtwork !== undefined) {
+      copy.appearance = Object.assign({}, entry.appearance)
+      delete copy.appearance.remoteArtwork
+    }
     return shell.updateEntryInline(pluginId, copy)
   }
   function setHistory(policy) {
-    if (!shell || prefs.future) return
+    if (!shell || prefs.future) return false
     const privacy = Object.assign({}, entry.privacy, {historyPolicy: policy, historyEnabled: policy === "record"})
-    shell.updateEntryInline(pluginId, Object.assign({}, entry, {schema: 1, privacy}))
+    return shell.updateEntryInline(pluginId, Object.assign({}, entry, {schema: 1, privacy}))
   }
   function handoff() {
     if (!current || locked || prefs.interruption.mode === "disabled") return

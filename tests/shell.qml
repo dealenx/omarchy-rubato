@@ -62,6 +62,13 @@ ShellRoot {
     interval: 1400
     onTriggered: {
       root.check(root.first.opened && root.first.panel.loadedContent, "mapped popup")
+      if (Quickshell.env("RUBATO_PAGE") === "art") {
+        const art = root.service.artwork
+        root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
+        root.check(art.accent.r > 0.9 && art.accent.g > 0.6 && art.accent.b < 0.4, "dynamic accent")
+        root.service.update("appearance","artworkPolicy","off")
+        root.check(!art.image && !art.url, "clear artwork")
+      }
       root.first.panel.loadedContent.configuring = false
       root.first.panel.loadedContent.mixing = false
       root.check(root.first.panel.loadedContent.seek.sampling, "visible progress")
@@ -162,7 +169,10 @@ ShellRoot {
           Qt.callLater(function() {
             root.service.history.enqueue("append", {add:{app:"fixture", at: Math.floor(Date.now()/1000), title:"Track", artist:"Artist"}})
           })
-          if (page === "mixer") view.mixing = true
+          if (page === "art") {
+            root.service.update("appearance", "colorMode", "dynamic")
+            fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
+          } else if (page === "mixer") view.mixing = true
           else if (page === "minimal" || page === "native") root.service.update("appearance", "preset", page)
           else if (page && page !== "preview" && page !== "dual") {
             view.configuring = true
@@ -246,6 +256,25 @@ ShellRoot {
     panel.configuring = true
     check(!!panel.settingsPage, "settings loaded")
     for (const page of ["appearance", "bar", "playback", "priority", "interruption", "audio", "privacy", "advanced"]) panel.settingsPage.page = page
+    const settings = panel.settingsPage
+    settings.page = "appearance"
+    fixture.trackArtUrl = "https://example.invalid/art.png"
+    check(!service.artwork.url && settings.read("remoteArtwork") === false, "remote artwork starts off")
+    settings.change("remoteArtwork", true)
+    check(settings.confirmation === "networkWarning" && !service.artwork.url, "remote confirmation required")
+    settings.back()
+    check(!service.prefs.privacy.remoteArtwork, "cancel permission")
+    settings.change("remoteArtwork", true)
+    settings.confirm()
+    check(settings.read("remoteArtwork") && service.artwork.url === fixture.trackArtUrl, "remote permission")
+    service.update("appearance", "remoteArtwork", false)
+    check(!service.artwork.url && !settings.read("remoteArtwork"), "legacy revocation")
+    settings.change("remoteArtwork", true)
+    settings.confirm()
+    check(settings.read("remoteArtwork") && service.entry.appearance.remoteArtwork === undefined, "reconfirm")
+    settings.change("remoteArtwork", false)
+    check(!service.prefs.privacy.remoteArtwork && !service.artwork.url && !settings.read("remoteArtwork"), "revoke permission")
+    fixture.trackArtUrl = ""
     panel.configuring = false
     panel.mixing = true
     panel.showing = false

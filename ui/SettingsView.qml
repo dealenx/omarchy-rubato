@@ -45,7 +45,7 @@ Column {
     switch (confirmation) {
       case "networkWarning": write("privacy", "remoteArtwork", true); break
       case "browserWarning": write("interruption", "browserTrigger", "sustained"); break
-      case "historyWarning": service.setHistory("record"); break
+      case "historyWarning": failed = !service.setHistory("record"); break
       case "localWarning": write("privacy", "historyScope", "local"); break
       case "clear": service.history.clear(""); break
       case "deleteApp": if (deleteTarget) service.history.clear(deleteTarget); break
@@ -57,9 +57,12 @@ Column {
       overrideLayout(key, value)
     } else if (key === "historyPolicy") {
       if (value === "record") confirmation = "historyWarning"
-      else service.setHistory(value)
+      else failed = !service.setHistory(value)
     } else if (key === "historyScope" && value === "local") confirmation = "localWarning"
-    else if (key === "remoteArtwork" && value) confirmation = "networkWarning"
+    else if (key === "remoteArtwork") {
+      if (value) confirmation = "networkWarning"
+      else write("privacy", key, false)
+    }
     else if (key === "browserTrigger" && value === "sustained") confirmation = "browserWarning"
     else if (key === "applications") {
       const copy = Object.assign({}, prefs.priority.applications)
@@ -90,6 +93,7 @@ Column {
     }
   }
   function read(key) {
+    if (key === "remoteArtwork") return prefs.privacy.remoteArtwork
     if (key === "screen") return !!screenLayout
     if (key === "applications") return Number(prefs.priority.applications[app]) || 0
     if (key === "excludedApplications") return !!prefs[page]?.excludedApplications?.includes(app)

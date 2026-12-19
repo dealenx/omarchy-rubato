@@ -16,6 +16,7 @@ bash tests/smoke.sh --focus
 bash tests/smoke.sh --audio
 bash tests/smoke.sh --host /tmp/rubato-host.png
 bash tests/smoke.sh --panel /tmp/rubato.png preview
+bash tests/smoke.sh --panel /tmp/rubato-cover.png art
 bash tests/smoke.sh --panel /tmp/rubato-dual.png dual
 bash tests/smoke.sh --live
 bash tests/smoke.sh --benchmark 30
@@ -52,6 +53,8 @@ bash tests/smoke.sh --benchmark 30
   It opens the native layer-shell panel, tests temporary history storage
   with fictional data and exercises 500 open/close calls in small batches.
   The dual scenario uses logical scale 1.5 and 1.0 and checks panel handoff.
+  The art scenario generates a local PNG in a temporary home, checks the
+  sanitized thumbnail and dynamic accent, then disables artwork.
   Other screenshot arguments include native, minimal, settings, privacy,
   interruption and mixer. Missing Hyprland and desktop portal messages are
   expected in isolation. QML warnings and errors fail the run.

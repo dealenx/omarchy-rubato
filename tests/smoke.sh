@@ -81,6 +81,19 @@ if [[ ${1:-} == --panel || ${1:-} == --host ]]; then
     dual)
       export WLR_HEADLESS_OUTPUTS=2
       printf 'output HEADLESS-1 scale 1.5\noutput HEADLESS-2 mode 1920x1080\n' >> "$work/sway.conf" ;;
+    art)
+      export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
+      mkdir -p "$HOME/Music" "$XDG_CONFIG_HOME"
+      /usr/bin/python3 -I - "$HOME/Music/album.png" <<'ART'
+import gi
+import sys
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+cover = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 640, 640)
+cover.fill(0xffc245ff)
+cover.savev(sys.argv[1], "png", [], [])
+ART
+      ;;
     preview)
       printf 'output * mode 960x640 scale 2 bg #101b1d solid_color\n' > "$work/sway.conf" ;;
   esac

@@ -58,7 +58,8 @@ function validate(raw) {
       retentionDays: bounded(s.privacy?.retentionDays, 14, 1, 90),
       excludeBrowsers: s.privacy?.excludeBrowsers !== false,
       excludedApplications: list(s.privacy?.excludedApplications),
-      remoteArtwork: s.privacy?.remoteArtwork === true
+      // Earlier builds could write a revocation to the appearance group.
+      remoteArtwork: s.privacy?.remoteArtwork === true && s.appearance?.remoteArtwork !== false
     }
   }
 }

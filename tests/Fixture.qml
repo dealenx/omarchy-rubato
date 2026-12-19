@@ -4,6 +4,7 @@ QtObject {
   property string dbusName: "org.mpris.MediaPlayer2.fixture"
   property string desktopEntry: "fixture"
   property string identity: "Fixture"
+  property string trackArtUrl: ""
   property string trackArtist: "Artist"
   property string trackTitle: "<img src='invalid'>"
   property int playbackState: 1
