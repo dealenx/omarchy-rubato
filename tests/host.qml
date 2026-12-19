@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.Commons
 
 ShellRoot {
   id: root
@@ -137,6 +138,35 @@ ShellRoot {
             break
           case 13:
             root.check(!slot.visible, "empty")
+            root.check(IpcRegistry.call("rubato", "settings", []).ran, "settings IPC")
+            break
+          case 14:
+            root.check(slot.visible && widget.opened && widget.panel.loadedContent.configuring, "empty settings")
+            service.players = [fixture]
+            widget.panel.loadedContent.settingsPage.page = "priority"
+            widget.panel.loadedContent.settingsPage.change("excludedApplications", true)
+            break
+          case 15:
+            root.check(!widget.session && widget.opened && widget.panel.loadedContent.configuring, "last player excluded")
+            widget.close()
+            break
+          case 16:
+            root.check(!slot.visible && !widget.opened, "collapsed after exclusion")
+            IpcRegistry.call("rubato", "settings", [])
+            break
+          case 17:
+            root.check(widget.opened && widget.panel.loadedContent.configuring, "reopen settings")
+            widget.panel.loadedContent.settingsPage.write("priority", "excludedApplications", [])
+            widget.panel.loadedContent.configuring = false
+            break
+          case 18:
+            root.check(slot.visible && widget.session && widget.opened, "recover excluded player")
+            widget.panel.loadedContent.mixing = true
+            IpcRegistry.call("rubato", "settings", [])
+            break
+          case 19:
+            root.check(widget.panel.loadedContent.configuring && !widget.panel.loadedContent.mixing &&
+                       !service.audio.mixerOpen, "exclusive settings view")
             console.log("RUBATO_PASS installed bar")
             Qt.quit()
         }

@@ -18,7 +18,14 @@ FocusScope {
   property bool choosing: false
   property bool mixing: false
   property bool configuring: false
-  onConfiguringChanged: if (!configuring && showing && !row) dismiss()
+  onConfiguringChanged: {
+    if (configuring) {
+      // The settings IPC can arrive while any panel page is open.
+      mixing = false
+      choosing = false
+    } else if (showing && !row) dismiss()
+  }
+  onMixingChanged: if (mixing) choosing = false
   Tokens {
     id: tokens
     preset: root.service?.prefs.appearance.preset ?? "fusion"

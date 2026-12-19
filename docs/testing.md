@@ -53,7 +53,8 @@ bash tests/smoke.sh --benchmark 30
   and services/PluginShellApi.qml in headless Sway with a temporary home.
   It checks clock stability with a fixed center fixture, popup loading on
   all four edges, lock, removal while open, re-registration and empty
-  collapse. The host callbacks and settings storage are in memory.
+  collapse. Settings IPC must recover an excluded last player and dismiss
+  an active mixer. The host callbacks and settings storage are in memory.
 - The panel test requires Sway, grim and a headless wlroots backend.
   It opens the native layer-shell panel, tests temporary history storage
   with fictional data and exercises 500 open/close calls in small batches.
