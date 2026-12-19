@@ -1,0 +1,102 @@
+# Verification and release checklist
+
+## Reproduce locally
+
+Run from the root on an Omarchy development machine. The integration scripts
+use temporary runtime directories. They never install Rubato. Do not run
+the internal QML or Python fixtures directly against a desktop bus.
+
+```sh
+node --test tests/*.test.mjs
+/usr/bin/python3 -B tests/private_io_test.py
+bash tests/lint.sh
+bash tests/smoke.sh
+bash tests/smoke.sh --mpris
+bash tests/smoke.sh --focus
+bash tests/smoke.sh --audio
+bash tests/smoke.sh --host /tmp/rubato-host.png
+bash tests/smoke.sh --panel /tmp/rubato.png preview
+bash tests/smoke.sh --panel /tmp/rubato-dual.png dual
+bash tests/smoke.sh --live
+bash tests/smoke.sh --benchmark 30
+```
+
+- Node exercises the QML JavaScript source, dispatch guards, arbitration,
+  nested interruptions, malformed preferences and the package structure.
+- Python uses generated images and temporary private state. The image test
+  needs PyGObject and a working GdkPixbuf backend.
+- Lint resolves the installed shell's modules through a temporary import
+  directory. The generic QObject members of host facades and dynamic
+  Loader items are checked at runtime. The script also runs
+  `omarchy plugin validate .`.
+- The default smoke test checks the shared service, two widget instances,
+  playback, scrubber, settings pages, vertical layout and cleanup.
+- The MPRIS fixture uses dbus-python and GLib on an isolated session bus.
+  It verifies target selection, pinning, a single toggle and a seek to
+  30 seconds at the protocol boundary.
+- Focus mode uses two MPRIS fixtures and two null PipeWire sinks. It checks
+  the exact D-Bus call sequence for one pause and resume cycle followed by
+  another interruption with a default output change. The second cycle must
+  leave both players paused. This simulates a sink switch, not a physical
+  jack disconnect on a single sink.
+- Audio mode uses pw-cli and pw-dump to create and inspect three disconnected
+  nodes. Two playback streams have identical labels. Only the selected node
+  may change volume and mute. The other playback stream and the capture
+  stream must retain their original properties.
+- Host mode runs installed plugins/bar/Bar.qml, services/BarWidgetRegistry.qml
+  and services/PluginShellApi.qml in headless Sway with a temporary home.
+  It checks clock stability with a fixed center fixture, popup loading on
+  all four edges, lock, removal while open, re-registration and empty
+  collapse. The host callbacks and settings storage are in memory.
+- The panel test requires Sway, grim and a headless wlroots backend.
+  It opens the native layer-shell panel, tests temporary history storage
+  with fictional data and exercises 500 open/close calls in small batches.
+  The dual scenario uses logical scale 1.5 and 1.0 and checks panel handoff.
+  Other screenshot arguments include native, minimal, settings, privacy,
+  interruption and mixer. Missing Hyprland and desktop portal messages are
+  expected in isolation. QML warnings and errors fail the run.
+- Live mode observes the actual session's MPRIS counts without controlling
+  players. It does not exercise the installed bar or edit shell.json.
+- GitHub Actions runs the portable checks and a pinned host validator and
+  marketplace checker. The latter requires the adjacent checkout prepared
+  by CI. It does not publish a listing or confer marketplace verification.
+
+## Performance
+
+The benchmark uses an offscreen shell, a private session bus and a private
+PipeWire server. Run alone. It compares a host using native shell modules
+with that host plus the plugin and two widgets. It reads CPU ticks from
+/proc and proportional memory from smaps_rollup. A single 30-second sample
+during development returned 32,258 KiB baseline and 41,152 KiB with Rubato
+(+8.69 MiB), with 0.000% and 0.033% CPU respectively. An earlier six-second
+comparison with an almost empty host added 14.15 MiB. These short probes
+have different baselines and cannot establish real desktop performance.
+
+For release, repeat five ten-minute samples for an empty registry, paused
+sessions and playing sessions. Target incremental CPU of 0.1%, 0.2% and
+0.3% of one core respectively and at most 12 MiB PSS without artwork.
+Measure the open panel separately, targeting 1% CPU and 24 MiB additional
+steady PSS with artwork. Use Qt Quick profiling and event timestamps for
+warm and cold first frames (100/200 ms p95), explicit switching (50 ms p95)
+and 95% of animated frames inside the display interval. Compare memory
+and listener counts before and after lifecycle tests. Report regressions.
+
+## Open release gates
+
+- Check installation, update, disable, removal, shell reload and stock key
+  coexistence in an actual disposable Omarchy login. Verify that settings
+  round-trip through the real host, including recovery after exclusion.
+- Check Spotify, Chromium, Firefox, VLC, mpv with MPRIS and a local music
+  player. Exercise autoplay, muted playback, missing metadata, invalid
+  durations, duplicate browser processes and changing tracks during seek.
+- Test output switches, headphone disconnects, sleep, lock and conflicting
+  manual controls. Confirm resume cancellation with real players and devices.
+  Keep ducking unavailable until safe crash recovery is demonstrated.
+- Check physical laptop and dual-display hotplug, all bar positions, clock
+  alignment, RTL, large fonts, theme switching and keyboard accessibility.
+- Review the optional helper, cache limits and HTTPS behavior with controlled
+  public endpoints. Validate all release performance targets and compare
+  everyday use with the built-in controller during a working week.
+- Require a clean CI run, security review and explicit release approval before
+  tagging v1.0.0. Submit the reviewed commit to the marketplace separately
+  using category Widgets and tags bar, media and quickshell.
