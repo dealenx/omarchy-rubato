@@ -51,8 +51,10 @@ is required.
 The bar collapses when no eligible player is available. Its layout adapts
 to logical screen width and the configured cap. Use **Bar → Use this display’s
 layout** to tune a busy screen separately. Vertical bars use an icon.
-Appearance offers Fusion, Native and Minimal. Click a setting to cycle its
-values. The panel shows only actions the player reports it supports.
+Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
+Spotify** to allow Spotify CDN covers and safe local files. Local restricts
+artwork to owned images under Music or Pictures. HTTPS also allows other
+public HTTPS hosts. The panel shows cover status and offers retry on failure. The panel shows only actions the player reports it supports.
 The application button uses the player's own Raise action.
 
 Use Tab and Shift+Tab to navigate, Enter to activate, P to pin, M for the

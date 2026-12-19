@@ -125,9 +125,12 @@ def connect(host):
         return ssl.create_default_context().wrap_socket(sock, server_hostname=host)
 
 
-def download(value):
+def download(value, spotify_only=False):
     signal.alarm(5)
     for _ in range(4):
+        # Check the complete destination again on each redirect.
+        if spotify_only and not re.fullmatch(r"https://i\.scdn\.co/image/[0-9a-fA-F]{40}", value):
+            raise ValueError()
         u = urlsplit(value)
         if (u.scheme != "https" or not u.hostname or u.port not in (None, 443)
                 or u.username is not None or "%" in u.netloc or len(value) > 4096):
@@ -224,8 +227,8 @@ def cover(request):
     u = urlsplit(value)
     if u.scheme == "file":
         data = local(u)
-    elif u.scheme == "https" and request.get("remote") is True:
-        data = download(value)
+    elif u.scheme == "https" and request.get("remote") in ("spotify", "https"):
+        data = download(value, spotify_only=request["remote"] == "spotify")
     else:
         raise ValueError()
     png = raster(data)

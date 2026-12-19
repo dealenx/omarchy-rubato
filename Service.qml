@@ -57,6 +57,13 @@ Item {
     }
     return shell.updateEntryInline(pluginId, copy)
   }
+  function setArtwork(mode) {
+    if (!shell || prefs.future || !["off", "local-safe", "spotify", "https"].includes(mode)) return false
+    const appearance = Object.assign({}, entry.appearance, {artworkPolicy: mode === "https" ? "local-safe" : mode})
+    delete appearance.remoteArtwork
+    const privacy = Object.assign({}, entry.privacy, {remoteArtwork: mode === "https"})
+    return shell.updateEntryInline(pluginId, Object.assign({}, entry, {schema: 1, appearance, privacy}))
+  }
   function setHistory(policy) {
     if (!shell || prefs.future) return false
     const privacy = Object.assign({}, entry.privacy, {historyPolicy: policy, historyEnabled: policy === "record"})

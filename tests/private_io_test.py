@@ -50,10 +50,31 @@ class PrivateTest(unittest.TestCase):
     def test_network(self):
         for bad in ("http://example.org/", "https://localhost:8443/", "https://user@localhost/",
                     "https://127.0.0.1/", "https://[::1]/", "https://169.254.169.254/"):
-            self.run_helper(False, operation="cover", url=bad, remote=True)
+            self.run_helper(False, operation="cover", url=bad, remote="https")
         with patch.object(io, "connect", side_effect=AssertionError()):
             with self.assertRaises(ValueError):
                 io.cover({"url": "https://example.org/a", "remote": False})
+
+    @patch.object(io.signal, "alarm")
+    def test_spotify_only(self, alarm):
+        allowed = "https://i.scdn.co/image/" + "a" * 40
+        with patch.object(io, "connect", side_effect=AssertionError("unexpected request")):
+            for bad in (allowed + "?id=x", allowed + "#x", allowed[:-1], allowed + "/extra",
+                        allowed.replace("i.scdn.co", "i.scdn.co.example.org"), "https://example.org"):
+                with self.assertRaises(ValueError):
+                    io.cover({"url": bad, "remote": "spotify"})
+        with patch.object(io, "connect") as connect, patch.object(io.http.client, "HTTPSConnection") as client:
+            response = client.return_value.getresponse.return_value
+            response.status = 302
+            response.headers = {"Location": "https://example.org/image/" + "a" * 40}
+            with self.assertRaises(ValueError):
+                io.download(allowed, spotify_only=True)
+            connect.assert_called_once_with("i.scdn.co")
+            response.status = 200
+            response.headers = io.http.client.HTTPMessage()
+            response.headers["Content-Type"] = "image/jpeg"
+            response.read.return_value = b"fixture"
+            self.assertEqual(io.download(allowed, spotify_only=True), b"fixture")
 
     def test_paths(self):
         path = self.home / "Music" / "image.png"

@@ -33,7 +33,7 @@ function validate(raw) {
       preset: choice(s.appearance?.preset, ["fusion", "native", "minimal"]),
       colorMode: choice(s.appearance?.colorMode, ["theme", "dynamic"]),
       artworkAccent: s.appearance?.artworkAccent === true,
-      artworkPolicy: choice(s.appearance?.artworkPolicy, ["local-safe", "off"])
+      artworkPolicy: choice(s.appearance?.artworkPolicy, ["local-safe", "off", "spotify"])
     },
     bar: Object.assign(geometry(s.bar), {
       monitorOverrides: overrides, showPaused: s.bar?.showPaused !== false,

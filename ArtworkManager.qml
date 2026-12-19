@@ -6,16 +6,30 @@ Item {
   id: root
   required property var service
   readonly property var prefs: service.prefs
-  readonly property string url: {
-    if (service.locked || prefs.appearance.artworkPolicy === "off"
-        || !service.widgets.some(w => w?.visible && (w.opened || w.full || w.mode === "artwork"))) return ""
+  readonly property string policy: prefs.appearance.artworkPolicy === "local-safe" && prefs.privacy.remoteArtwork
+    ? "https" : prefs.appearance.artworkPolicy
+  readonly property string candidate: {
+    if (service.locked || policy === "off" || !service.widgets.some(w =>
+        w?.visible && (w.opened || w.full || w.mode === "artwork"))) return ""
     const value = String(service.current?.player?.trackArtUrl || "")
-    if (value.length > 4096) return ""
-    return value.startsWith("file:///") || (prefs.privacy.remoteArtwork && value.startsWith("https://")) ? value : ""
+    return value.length <= 4096 ? value : ""
   }
+  readonly property bool spotifyCover: /^https:\/\/i\.scdn\.co\/image\/[0-9a-fA-F]{40}$/.test(candidate)
+  readonly property string url: {
+    if (candidate.startsWith("file:///")) return candidate
+    if (policy === "spotify" && spotifyCover) return candidate
+    return policy === "https" && candidate.startsWith("https://") ? candidate : ""
+  }
+  readonly property string requestKey: url ? policy + "|" + url : ""
   property string image: ""
-  onUrlChanged: {
+  property bool failed: false
+  property int generation: 0
+  onRequestKeyChanged: refresh()
+  function refresh() {
+    generation++
     image = ""
+    failed = false
+    debounce.stop()
     if (worker.running) worker.running = false
     if (url) debounce.restart()
   }
@@ -25,14 +39,16 @@ Item {
     onTriggered: {
       if (!root.url) return
       if (worker.request) { restart(); return }
-      worker.start({operation: "cover", url: root.url, remote: root.prefs.privacy.remoteArtwork})
+      worker.start({operation: "cover", url: root.url, remote: root.policy, generation: root.generation})
     }
   }
   PrivateJob {
     id: worker
     onFinishedRequest: (input, result) => {
-      if (input?.url === root.url && typeof result === "string" && /^file:\/\/\/.*\/[a-f0-9]{64}\.png$/.test(result))
+      if (input?.generation !== root.generation || input.url !== root.url) return
+      if (typeof result === "string" && /^file:\/\/\/.*\/[a-f0-9]{64}\.png$/.test(result))
         root.image = result
+      else root.failed = true
     }
   }
   ColorQuantizer {

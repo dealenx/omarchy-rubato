@@ -27,7 +27,10 @@ user account with process limits. This is not a security sandbox.
 Local input is limited to owned regular files under ~/Music and ~/Pictures
 with no symlink traversal. Many players store cached covers elsewhere, so
 some artwork will be unavailable. Remote loading requires explicit opt-in.
-It contacts player-specified public HTTPS hosts on port 443 with the supplied
+Spotify mode allows local files plus only HTTPS URLs at i.scdn.co with an
+/image/ path and a 40-digit hexadecimal ID. The helper checks that exact
+format on each redirect and rejects queries. Any player can supply such a
+URL. The separate HTTPS mode contacts player-specified public HTTPS hosts on port 443 with the supplied
 path and query. A server can infer your IP address, timing and track choice.
 The helper does not use browser cookies, authentication or proxy settings.
 It checks the destination again on each redirect and connects to a validated

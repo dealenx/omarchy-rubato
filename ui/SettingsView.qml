@@ -43,7 +43,8 @@ Column {
   }
   function confirm() {
     switch (confirmation) {
-      case "networkWarning": write("privacy", "remoteArtwork", true); break
+      case "networkWarning": failed = !service.setArtwork("https"); break
+      case "spotifyWarning": failed = !service.setArtwork("spotify"); break
       case "browserWarning": write("interruption", "browserTrigger", "sustained"); break
       case "historyWarning": failed = !service.setHistory("record"); break
       case "localWarning": write("privacy", "historyScope", "local"); break
@@ -59,9 +60,10 @@ Column {
       if (value === "record") confirmation = "historyWarning"
       else failed = !service.setHistory(value)
     } else if (key === "historyScope" && value === "local") confirmation = "localWarning"
-    else if (key === "remoteArtwork") {
-      if (value) confirmation = "networkWarning"
-      else write("privacy", key, false)
+    else if (key === "artworkPolicy") {
+      if (value === "https") confirmation = "networkWarning"
+      else if (value === "spotify") confirmation = "spotifyWarning"
+      else failed = !service.setArtwork(value)
     }
     else if (key === "browserTrigger" && value === "sustained") confirmation = "browserWarning"
     else if (key === "applications") {
@@ -77,8 +79,7 @@ Column {
     const toggle = [false, true]
     const exclude = app ? [["excludedApplications", toggle]] : []
     switch (page) {
-      case "appearance": return [["preset", ["fusion", "native", "minimal"]], ["colorMode", ["theme", "dynamic"]],
-        ["artworkAccent", toggle], ["artworkPolicy", ["local-safe", "off"]], ["remoteArtwork", toggle]]
+      case "appearance": return prefs.appearance.colorMode === "theme" ? [["artworkAccent", toggle]] : []
       case "bar": return [["mode", ["adaptive","icon","compact","artwork","full"]], ["maxWidth", [260,320,400,96,160,200]],
         ["showPaused", toggle], ["wheelAction", ["track","none"]], ["primaryAction", ["playPause","panel"]]]
         .concat(screenName ? [["screen", toggle]] : [])
@@ -93,7 +94,7 @@ Column {
     }
   }
   function read(key) {
-    if (key === "remoteArtwork") return prefs.privacy.remoteArtwork
+    if (key === "artworkPolicy") return service.artwork.policy
     if (key === "screen") return !!screenLayout
     if (key === "applications") return Number(prefs.priority.applications[app]) || 0
     if (key === "excludedApplications") return !!prefs[page]?.excludedApplications?.includes(app)
@@ -117,6 +118,36 @@ Column {
     leftAlign: true
     foreground: Commons.Color.popups.text
     enabled: !root.prefs.future
+  }
+  component Choices: Column {
+    id: group
+    required property string key
+    required property var values
+    width: parent.width
+    spacing: Style.space(4)
+    Label { width: parent.width; text: root.t(group.key); font.bold: true }
+    RowLayout {
+      width: parent.width
+      spacing: Style.space(3)
+      Repeater {
+        model: group.values
+        Ui.Button {
+          required property string modelData
+          Layout.fillWidth: true
+          Layout.preferredWidth: 1
+          Layout.minimumWidth: 0
+          horizontalPadding: Style.space(2)
+          focusable: true
+          enabled: !root.prefs.future
+          text: root.t(modelData)
+          selected: root.read(group.key) === modelData
+          foreground: Commons.Color.popups.text
+          Accessible.name: root.t(group.key) + " " + text
+          Accessible.checked: selected
+          onClicked: if (!selected) root.change(group.key, modelData)
+        }
+      }
+    }
   }
   Button {
     iconText: "󰁍"
@@ -149,6 +180,25 @@ Column {
     Note {
       visible: ["priority","privacy","interruption"].includes(root.page)
       text: root.app || root.t("noPlayer")
+    }
+    Column {
+      width: parent.width
+      spacing: Style.space(12)
+      visible: root.page === "appearance"
+      Choices { key: "preset"; values: ["native", "minimal", "fusion"] }
+      Choices { key: "artworkPolicy"; values: ["off", "local-safe", "spotify", "https"] }
+      Note {
+        readonly property var art: root.service.artwork
+        text: root.t(art.policy === "off" ? "coverOff" : art.failed ? "coverFailed"
+          : !art.candidate ? "coverMissing" : !art.url ? (art.spotifyCover ? "allowSpotify" : "coverBlocked")
+          : art.image ? "coverReady" : "coverLoading")
+      }
+      Button {
+        text: root.t("retry")
+        visible: root.service.artwork.failed
+        onClicked: root.service.artwork.refresh()
+      }
+      Choices { key: "colorMode"; values: ["theme", "dynamic"] }
     }
     Repeater {
       model: root.options()

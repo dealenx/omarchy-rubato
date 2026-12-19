@@ -320,21 +320,28 @@ ShellRoot {
     const settings = panel.settingsPage
     settings.page = "appearance"
     fixture.trackArtUrl = "https://example.invalid/art.png"
-    check(!service.artwork.url && settings.read("remoteArtwork") === false, "remote artwork starts off")
-    settings.change("remoteArtwork", true)
+    check(!service.artwork.url && settings.read("artworkPolicy") === "local-safe", "remote artwork starts off")
+    settings.change("artworkPolicy", "https")
     check(settings.confirmation === "networkWarning" && !service.artwork.url, "remote confirmation required")
     settings.back()
     check(!service.prefs.privacy.remoteArtwork, "cancel permission")
-    settings.change("remoteArtwork", true)
+    settings.change("artworkPolicy", "https")
     settings.confirm()
-    check(settings.read("remoteArtwork") && service.artwork.url === fixture.trackArtUrl, "remote permission")
+    check(settings.read("artworkPolicy") === "https" && service.artwork.url === fixture.trackArtUrl, "remote permission")
     service.update("appearance", "remoteArtwork", false)
-    check(!service.artwork.url && !settings.read("remoteArtwork"), "legacy revocation")
-    settings.change("remoteArtwork", true)
+    check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "legacy revocation")
+    settings.change("artworkPolicy", "https")
     settings.confirm()
-    check(settings.read("remoteArtwork") && service.entry.appearance.remoteArtwork === undefined, "reconfirm")
-    settings.change("remoteArtwork", false)
-    check(!service.prefs.privacy.remoteArtwork && !service.artwork.url && !settings.read("remoteArtwork"), "revoke permission")
+    check(service.prefs.privacy.remoteArtwork && service.entry.appearance.remoteArtwork === undefined, "reconfirm")
+    settings.change("artworkPolicy", "off")
+    settings.change("artworkPolicy", "spotify")
+    check(settings.confirmation === "spotifyWarning" && !service.artwork.url, "Spotify consent")
+    settings.confirm()
+    check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "Spotify rejects arbitrary hosts")
+    fixture.trackArtUrl = "https://i.scdn.co/image/" + "a".repeat(40)
+    check(service.artwork.url === fixture.trackArtUrl, "allow Spotify cover")
+    settings.change("artworkPolicy", "local-safe")
+    check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "revoke permission")
     fixture.trackArtUrl = ""
     panel.configuring = false
     panel.mixing = true
