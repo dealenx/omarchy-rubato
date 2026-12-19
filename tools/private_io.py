@@ -1,0 +1,255 @@
+"""One request per invocation. No user data in arguments, diagnostics or environment."""
+import hashlib
+import http.client
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import signal
+import socket
+import ssl
+import stat
+import struct
+import sys
+import tempfile
+import time
+from urllib.parse import unquote, urljoin, urlsplit
+
+MIB = 1024 * 1024
+
+
+def directory(kind):
+    base = Path(os.environ.get("XDG_" + kind + "_HOME") or
+                Path.home() / (".cache" if kind == "CACHE" else ".local/state"))
+    if not base.is_absolute():
+        raise ValueError()
+    path = base / "omarchy-rubato"
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError()
+    return path
+
+
+def atomic(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        try:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+            os.replace(output.name, path)
+        finally:
+            Path(output.name).unlink(missing_ok=True)
+
+
+def read_regular(path, limit):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit or info.st_uid != os.getuid():
+            raise ValueError()
+        value = f.read(limit + 1)
+        if len(value) > limit:
+            raise ValueError()
+        return value
+
+
+def history(request):
+    path = directory("STATE") / "history.json"
+    if request["operation"] == "clear":
+        path.unlink(missing_ok=True)
+        return []
+    try:
+        data = json.loads(read_regular(path, 2 * MIB))
+    except FileNotFoundError:
+        data = []
+    if not isinstance(data, list):
+        raise ValueError()
+    now = int(time.time())
+    cutoff = now - max(1, min(90, int(request["days"]))) * 86400
+    if "add" in request:
+        data.append(request["add"])
+    rows = []
+    size = 2
+    for row in reversed(data[-2000:]):
+        if not isinstance(row, dict) or set(row) != {"app", "title", "artist", "at"}:
+            continue
+        if type(row["at"]) is not int or not cutoff <= row["at"] <= now:
+            continue
+        if not all(isinstance(row[k], str) and len(row[k]) <= 256 for k in ("title", "artist", "app")):
+            continue
+        if row["app"] == request.get("remove"):
+            continue
+        size += len(json.dumps(row, ensure_ascii=False).encode()) + 2
+        if size > 2 * MIB:
+            break
+        rows.append(row)
+    rows.reverse()
+    if rows != data or "add" in request:
+        atomic(path, json.dumps(rows, ensure_ascii=False).encode())
+    return rows[-50:]
+
+
+def local(url):
+    if url.netloc or url.query or url.fragment:
+        raise ValueError()
+    path = Path(unquote(url.path, errors="strict"))
+    for base in (Path.home() / "Music", Path.home() / "Pictures"):
+        if not path.is_relative_to(base) or ".." in path.parts:
+            continue
+        # Walk from the home directory with no symlinks, including intermediate directories.
+        fd = os.open(Path.home(), os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in path.relative_to(Path.home()).parts[:-1]:
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            return read_regular(Path("/proc/self/fd") / str(fd) / path.name, 8 * MIB)
+        finally:
+            os.close(fd)
+    raise ValueError()
+
+
+def connect(host):
+    results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    for _, _, _, _, address in results:
+        ip = ipaddress.ip_address(address[0])
+        if not ip.is_global or ip.is_multicast or ip.is_reserved or getattr(ip, "ipv4_mapped", None):
+            raise ValueError()
+    # Use the validated sockaddr directly, with the original hostname for TLS.
+    family, kind, proto, _, address = results[0]
+    with socket.socket(family, kind, proto) as sock:
+        sock.settimeout(5)
+        sock.connect(address)
+        return ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+
+
+def download(value):
+    signal.alarm(5)
+    for _ in range(4):
+        u = urlsplit(value)
+        if (u.scheme != "https" or not u.hostname or u.port not in (None, 443)
+                or u.username is not None or "%" in u.netloc or len(value) > 4096):
+            raise ValueError()
+        connection = http.client.HTTPSConnection(u.hostname, timeout=5)
+        try:
+            connection.sock = connect(u.hostname)
+            connection.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""))
+            response = connection.getresponse()
+            if response.status in (301, 302, 303, 307, 308):
+                value = urljoin(value, response.headers["Location"])
+                continue
+            if response.status != 200 or response.headers.get_content_type() not in ("image/png", "image/jpeg"):
+                raise ValueError()
+            data = response.read(8 * MIB + 1)
+            if len(data) > 8 * MIB:
+                raise ValueError()
+            return data
+        finally:
+            connection.close()
+    raise ValueError()
+
+
+def image_format(data):
+    # Check dimensions before invoking the system loader. Its decoder can be a
+    # separate process with its own resource limits on recent GdkPixbuf builds.
+    if data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+        width, height = struct.unpack_from(">II", data, 16)
+        kind = "png"
+        offset = 8
+        while offset < len(data):
+            length, tag = struct.unpack_from(">I4s", data, offset)
+            if tag in (b"acTL", b"iCCP", b"zTXt", b"iTXt", b"eXIf"):
+                raise ValueError()
+            offset += length + 12
+            if tag == b"IEND":
+                break
+        if offset != len(data) or tag != b"IEND":
+            raise ValueError()
+    elif data.startswith(b"\xff\xd8\xff"):
+        kind = "jpeg"
+        offset = 2
+        width = height = 0
+        while offset < len(data):
+            prefix, tag, size = struct.unpack_from(">BBH", data, offset)
+            if prefix != 255 or size < 2:
+                raise ValueError()
+            if tag in (0xc0, 0xc1, 0xc2):
+                height, width = struct.unpack_from(">HH", data, offset + 5)
+                break
+            if tag == 0xda:
+                raise ValueError()
+            offset += size + 2
+    else:
+        raise ValueError()
+    if max(width, height) > 3072 or not 0 < width * height <= 9000000:
+        raise ValueError()
+    return kind
+
+
+def raster(data):
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    kind = image_format(data)
+    loader = GdkPixbuf.PixbufLoader.new_with_type(kind)
+    valid = False
+
+    def size(reader, w, h):
+        nonlocal valid
+        valid = 0 < max(w, h) <= 3072 and 0 < w * h <= 9000000
+        scale = min(1, 512 / max(1, w, h)) if valid else 0
+        reader.set_size(max(1, round(w * scale)), max(1, round(h * scale)))
+
+    loader.connect("size-prepared", size)
+    try:
+        loader.write(data)
+    finally:
+        loader.close()
+    image = loader.get_pixbuf()
+    if not valid or not image or max(image.get_width(), image.get_height()) > 512:
+        raise ValueError()
+    # Copy only pixels, discarding source metadata.
+    clean = GdkPixbuf.Pixbuf.new_from_bytes(image.read_pixel_bytes(), image.get_colorspace(),
+        image.get_has_alpha(), 8, image.get_width(), image.get_height(), image.get_rowstride())
+    return clean.save_to_bufferv("png", [], [])[1]
+
+
+def cover(request):
+    value = request["url"]
+    if not isinstance(value, str) or len(value) > 4096 or any(ord(c) < 32 for c in value):
+        raise ValueError()
+    u = urlsplit(value)
+    if u.scheme == "file":
+        data = local(u)
+    elif u.scheme == "https" and request.get("remote") is True:
+        data = download(value)
+    else:
+        raise ValueError()
+    png = raster(data)
+    folder = directory("CACHE")
+    path = folder / (hashlib.sha256(png).hexdigest() + ".png")
+    atomic(path, png)
+    files = [f for f in folder.iterdir() if re.fullmatch("[0-9a-f]{64}\\.png", f.name)]
+    used = 0
+    for i, f in enumerate(sorted(files, key=lambda f: f.lstat().st_mtime_ns, reverse=True)):
+        used += f.lstat().st_size
+        if i >= 48 or used > 32 * MIB:
+            f.unlink(missing_ok=True)
+    return path.as_uri()
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    signal.alarm(9)
+    resource.setrlimit(resource.RLIMIT_AS, (384 * MIB, 384 * MIB))
+    resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (3 * MIB, 3 * MIB))
+    try:
+        request = json.loads(sys.stdin.buffer.read(65536))
+        result = cover(request) if request["operation"] == "cover" else history(request)
+        print(json.dumps(result, ensure_ascii=False))
+    except Exception:
+        sys.exit(1)
