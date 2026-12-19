@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.nsumbadze.rubato",
+  "name": "Rubato",
+  "version": "1.0.0-rc.1",
+  "author": "nsumbadze",
+  "description": "Adaptive media controls and session switching for Omarchy",
+  "license": "MIT",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Rubato",
+    "description": "Control playback and switch media sources",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}
