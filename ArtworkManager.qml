@@ -64,9 +64,18 @@ Item {
   readonly property color accent: {
     const bg = luminance(Commons.Color.popups.background) + 0.05
     if (image && (prefs.appearance.colorMode === "dynamic" || prefs.appearance.artworkAccent)) {
+      // Keep the dominant hue, moving toward a contrasting endpoint when
+      // the artwork itself would be hard to read against the current theme.
       for (const color of palette.colors) {
-        const fg = luminance(color) + 0.05
-        if (Math.max(bg / fg, fg / bg) >= 4.5) return color
+        if (color.a < 0.8) continue
+        const end = bg > 0.229 ? 0 : 1
+        for (let step = 0; step <= 10; ++step) {
+          const t = step / 10
+          const mix = v => v * (1 - t) + end * t
+          const adjusted = Qt.rgba(mix(color.r), mix(color.g), mix(color.b), 1)
+          const fg = luminance(adjusted) + 0.05
+          if (Math.max(bg / fg, fg / bg) >= 4.5) return adjusted
+        }
       }
     }
     return Commons.Color.accent

@@ -13,6 +13,7 @@ Column {
   readonly property var player: row?.player ?? null
   readonly property real duration: Model.duration(player)
   readonly property bool sampling: showing && visible && !!row?.playing
+  property color accent: Commons.Color.accent
   property int tick: 0
   readonly property real position: samplePosition(tick)
   function samplePosition(sampleTick) {
@@ -36,9 +37,9 @@ Column {
     activeFocusOnTab: enabled
     Accessible.role: Accessible.Slider
     Accessible.name: root.strings.t("seek")
-    fillColor: Commons.Color.accent
+    fillColor: root.accent
     trackColor: Qt.alpha(Commons.Color.popups.text, 0.18)
-    knobColor: activeFocus ? Commons.Color.accent : Commons.Color.popups.text
+    knobColor: activeFocus ? root.accent : Commons.Color.popups.text
     property var captured: null
     onDraggingChanged: if (dragging) captured = root.row
     onMoved: if (!dragging) captured = root.row

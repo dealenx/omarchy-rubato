@@ -25,6 +25,10 @@ Ui.BarWidget {
     Math.floor((window?.screen?.width || 1920) / 7))
   readonly property string mode: Model.mode(geometry.mode, budget / Style.space(100) * 100, vertical)
   readonly property bool full: mode === "full"
+  readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
+  readonly property bool minimal: preset === "minimal"
+  readonly property bool fusion: preset === "fusion"
+  readonly property color accent: mediaService?.artwork.accent ?? "transparent"
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property alias labelItem: label
   readonly property alias panel: popup.item
@@ -67,6 +71,17 @@ Ui.BarWidget {
     NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
   }
   clip: true
+
+  Rectangle {
+    anchors.fill: parent
+    anchors.topMargin: Style.space(1)
+    anchors.bottomMargin: anchors.topMargin
+    visible: root.preset !== "native" && root.mode !== "icon"
+    radius: root.minimal ? height / 2 : Style.space(6)
+    color: Qt.alpha(root.minimal ? root.bar?.barForeground ?? "transparent" : root.accent,
+                    hit.containsMouse || root.opened ? 0.2 : root.minimal ? 0.075 : 0.13)
+    Behavior on color { ColorAnimation { duration: Style.duration(160) } }
+  }
 
   Timer { id: wheelGuard; interval: 240 }
   MouseArea {
@@ -126,6 +141,37 @@ Ui.BarWidget {
     anchors.leftMargin: root.mode === "icon" ? 0 : Style.space(5)
     anchors.rightMargin: anchors.leftMargin
     spacing: Style.space(4)
+    Rubato.Cover {
+      source: root.mediaService?.artwork.image ?? ""
+      accent: root.accent
+      visible: root.full || root.mode === "artwork"
+      Layout.preferredWidth: Math.min(root.barSize - (root.minimal ? 8 : 4), Style.space(20))
+      Layout.preferredHeight: Layout.preferredWidth
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.togglePanel()
+      }
+    }
+    Rubato.Label {
+      id: label
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      color: root.bar?.barForeground ?? "transparent"
+      font.family: root.minimal ? "sans-serif" : root.bar?.fontFamily ?? Style.font.family
+      font.weight: root.minimal ? Font.DemiBold : Font.Normal
+      horizontalAlignment: root.mode === "icon" ? Text.AlignHCenter : Text.AlignLeft
+      text: {
+        if (!root.session) return ""
+        const mark = root.session.playing ? "♫" : "Ⅱ"
+        if (root.mode === "icon") return mark
+        const text = root.minimal && root.session.title
+          ? [root.session.title, root.session.artist].filter(Boolean).join("  ·  ") : root.session.label
+        const showMark = !root.full && (!root.session.playing || root.mode === "compact" || root.preset === "native")
+        return (showMark ? mark + "  " : "") + (root.mediaService?.selection.pinned ? "◆ " : "") + text
+      }
+      Accessible.name: root.session?.label ?? ""
+    }
     BarAction {
       visible: root.full && !!root.mediaService?.allowed("previous")
       action: "previous"
@@ -140,32 +186,6 @@ Ui.BarWidget {
       visible: root.full && !!root.mediaService?.allowed("next")
       action: "next"
       text: "󰒭"
-    }
-    Rubato.Cover {
-      source: root.mediaService?.artwork.image ?? ""
-      visible: root.full || root.mode === "artwork"
-      Layout.preferredWidth: Math.min(root.barSize - 4, Style.space(20))
-      Layout.preferredHeight: Layout.preferredWidth
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.togglePanel()
-      }
-    }
-    Rubato.Label {
-      id: label
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      color: root.bar?.barForeground ?? "transparent"
-      font.family: root.bar?.fontFamily ?? Style.font.family
-      horizontalAlignment: root.mode === "icon" ? Text.AlignHCenter : Text.AlignLeft
-      text: {
-        if (!root.session) return ""
-        const mark = root.session.playing ? "♫" : "Ⅱ"
-        if (root.mode === "icon") return mark
-        return (root.full ? "" : mark + "  ") + (root.mediaService?.selection.pinned ? "◆ " : "") + root.session.label
-      }
-      Accessible.name: root.session?.label ?? ""
     }
   }
 

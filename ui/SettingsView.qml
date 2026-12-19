@@ -186,6 +186,18 @@ Column {
       spacing: Style.space(12)
       visible: root.page === "appearance"
       Choices { key: "preset"; values: ["native", "minimal", "fusion"] }
+      TrackHeader {
+        width: parent.width
+        visible: !!root.service.current && root.page === "appearance"
+        preview: true
+        tokens: Tokens {
+          preset: root.prefs.appearance.preset
+          accent: root.service.artwork.accent
+        }
+        row: root.service.current
+        image: visible ? root.service.artwork.image : ""
+        unknown: root.t("unknown")
+      }
       Choices { key: "artworkPolicy"; values: ["off", "local-safe", "spotify", "https"] }
       Note {
         readonly property var art: root.service.artwork

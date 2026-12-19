@@ -319,6 +319,10 @@ ShellRoot {
     for (const page of ["appearance", "bar", "playback", "priority", "interruption", "audio", "privacy", "advanced"]) panel.settingsPage.page = page
     const settings = panel.settingsPage
     settings.page = "appearance"
+    for (const preset of ["native", "fusion", "minimal"]) {
+      settings.change("preset", preset)
+      check(panel.visuals.preset === preset && first.preset === preset && second.preset === preset, "live style handoff")
+    }
     fixture.trackArtUrl = "https://example.invalid/art.png"
     check(!service.artwork.url && settings.read("artworkPolicy") === "local-safe", "remote artwork starts off")
     settings.change("artworkPolicy", "https")

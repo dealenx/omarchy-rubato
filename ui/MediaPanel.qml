@@ -13,6 +13,8 @@ FocusScope {
   required property bool showing
   readonly property var row: service?.current ?? null
   readonly property var player: row?.player ?? null
+  readonly property bool dynamic: service?.prefs.appearance.colorMode === "dynamic" && !!service?.artwork.image
+  readonly property alias visuals: tokens
   readonly property alias seek: progress
   readonly property alias settingsPage: preferences.item
   property bool choosing: false
@@ -73,9 +75,10 @@ FocusScope {
     focusable: true
     visible: !!root.service?.allowed(action)
     horizontalPadding: Style.space(4)
-    implicitWidth: Style.space(42)
+    implicitWidth: tokens.nativeStyle ? Style.space(38) : tokens.button
     implicitHeight: tokens.button
-    radius: tokens.radius
+    radius: tokens.minimal ? height / 2 : tokens.radius
+    iconSize: tokens.nativeStyle ? Style.font.icon : Style.space(19)
     accent: tokens.accent
     foreground: Commons.Color.popups.text
     tooltipText: root.strings.t(action === "playPause" ? (root.row?.playing ? "pause" : "play") : action)
@@ -88,6 +91,12 @@ FocusScope {
     }
   }
 
+  Rectangle {
+    anchors.fill: parent
+    radius: tokens.radius
+    color: Qt.alpha(tokens.accent, root.dynamic && !tokens.nativeStyle ? 0.065 : 0)
+    Behavior on color { ColorAnimation { duration: Style.duration(220) } }
+  }
   Flickable {
     id: viewport
     anchors.fill: parent
@@ -127,44 +136,17 @@ FocusScope {
       visible: !root.mixing && !root.configuring
       spacing: tokens.gap
 
-      RowLayout {
+      TrackHeader {
         width: parent.width
-        spacing: Style.space(14)
-        Cover {
-          Layout.preferredWidth: tokens.cover
-          radius: tokens.radius
-          source: root.service?.artwork.image ?? ""
-          Layout.preferredHeight: Layout.preferredWidth
-        }
-        ColumnLayout {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          spacing: Style.space(3)
-          Label {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            color: tokens.accent
-            text: root.row?.source || root.strings.t("unknown")
-          }
-          Label {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            font.bold: true
-            font.pixelSize: Style.font.subtitle
-            text: root.row?.title || root.row?.artist || root.row?.source || ""
-          }
-          Label {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            opacity: 0.8
-            text: [root.row?.title && root.row?.artist, root.row?.album].filter(Boolean).join(" · ")
-            visible: !!text
-          }
-        }
+        tokens: root.visuals
+        row: root.row
+        image: root.service?.artwork.image ?? ""
+        unknown: root.strings.t("unknown")
       }
 
       SeekBar {
         id: progress
+        accent: root.dynamic ? tokens.accent : Commons.Color.accent
         width: parent.width
         service: root.service
         strings: root.strings
@@ -179,8 +161,10 @@ FocusScope {
         Action {
           action: "playPause"
           iconText: root.row?.playing ? "󰏤" : "󰐊"
-          iconSize: Style.space(24)
-          selected: true
+          iconSize: Style.space(tokens.nativeStyle ? 22 : 26)
+          selected: tokens.nativeStyle
+          background: tokens.minimal && !root.dynamic ? Commons.Color.popups.text : tokens.accent
+          foreground: tokens.nativeStyle || hot || activeFocus ? Commons.Color.popups.text : Commons.Color.popups.background
         }
         Action { action: "next"; iconText: Commons.I18n.rightToLeft ? "󰒮" : "󰒭" }
         Action {
