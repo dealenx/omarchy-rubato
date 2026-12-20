@@ -29,3 +29,26 @@ test("IPC includes counts only", () => {
   const sessions = snapshot(a, { ...b, playbackState: "Paused" })
   assert.equal(JSON.stringify(model.summary(3, sessions)), '{"discovered":3,"playing":1,"paused":1}')
 })
+
+const palette = {}
+runInNewContext(readFileSync(new URL("../ui/Palette.js", import.meta.url), "utf8"), palette)
+test("album accents prefer a readable hue over monochrome borders", () => {
+  const background = {r:0.04, g:0.08, b:0.06}
+  const gold = {r:1, g:0.78, b:0.23, a:1}
+  const color = palette.accent([{r:0,g:0,b:0,a:1}, {r:1,g:1,b:1,a:1}, gold], background)
+  assert.equal(color.r, gold.r)
+  assert.equal(color.b, gold.b)
+  assert.ok(palette.contrast(color, palette.blend(background, color, 0.24)) >= 4.5)
+  assert.equal(palette.accent([{...gold,a:0.1}], background), null)
+  assert.equal(palette.accent([], background), null)
+})
+
+test("light and dark artwork stay readable on the base panel across theme changes", () => {
+  for (let n=0; n<=100; ++n) {
+    const bg = {r:n/100, g:n/100, b:n/100}
+    for (const c of [{r:0,g:0,b:0}, {r:1,g:1,b:1}, {r:0.5,g:0.05,b:0.3}]) {
+      const color = palette.accent([{...c,a:1}], bg)
+      assert.ok(palette.contrast(color, bg) >= 4.5)
+    }
+  }
+})

@@ -4,7 +4,7 @@ A native Omarchy media controller for people who move between music, video
 and local players. Pick a session on one monitor and control it from another.
 Pin a paused player to keep its controls available while something else plays.
 
-**1.0.0-rc.2** · MIT · `io.github.nsumbadze.rubato`
+**1.0.0-rc.3** · MIT · `io.github.nsumbadze.rubato`
 
 ![Rubato on Jade Horse with fictional media and the fallback cover](preview.png)
 
