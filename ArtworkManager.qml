@@ -20,7 +20,13 @@ Item {
     if (policy === "spotify" && spotifyCover) return candidate
     return policy === "https" && candidate.startsWith("https://") ? candidate : ""
   }
-  readonly property string requestKey: url ? policy + "|" + url : ""
+  // Local players can overwrite one file between tracks. Spotify image IDs
+  // identify the same artwork across tracks and do not need a refresh.
+  readonly property string requestKey: {
+    if (!url) return ""
+    const row = service.current
+    return JSON.stringify([policy, url, spotifyCover ? null : [row?.id, row?.track]])
+  }
   property string image: ""
   property bool failed: false
   property string cacheStatus: ""
@@ -38,7 +44,7 @@ Item {
     image = ""
     failed = false
     debounce.stop()
-    if (worker.running) worker.running = false
+    if (worker.running && worker.request?.operation === "cover") worker.running = false
     if (url) debounce.restart()
   }
   Timer {

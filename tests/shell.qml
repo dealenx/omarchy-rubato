@@ -353,8 +353,17 @@ ShellRoot {
     check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "Spotify rejects arbitrary hosts")
     fixture.trackArtUrl = "https://i.scdn.co/image/" + "a".repeat(40)
     check(service.artwork.url === fixture.trackArtUrl, "allow Spotify cover")
+    const albumGeneration = service.artwork.generation
+    fixture.next()
+    check(service.artwork.generation === albumGeneration, "keep Spotify art across tracks")
     settings.change("artworkPolicy", "local-safe")
     check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "revoke permission")
+    fixture.trackArtUrl = "file:///Music/current-cover.jpg"
+    const fileGeneration = service.artwork.generation
+    fixture.trackArtist = "Corrected artist"
+    check(fileGeneration === service.artwork.generation, "ignore metadata edits")
+    fixture.next()
+    check(fileGeneration < service.artwork.generation, "refresh reused local file")
     fixture.trackArtUrl = ""
     panel.configuring = false
     panel.mixing = true
