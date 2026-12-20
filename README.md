@@ -65,7 +65,9 @@ The application button uses the player's own Raise action.
 Use Tab and Shift+Tab to navigate, Enter to activate, P to pin, M for the
 mixer and Escape to go back. Space activates the focused control or toggles
 playback on the playback page. Focus the timeline for Left/Right seek and
-Home/End. Use the source list's arrow keys and Enter to change players.
+Home/End. Press S to open the player list, then use the arrow keys and Enter
+to switch the control target. Playback continues unchanged. Unpin with P
+first if the current player is pinned.
 
 ## Shortcuts and IPC
 

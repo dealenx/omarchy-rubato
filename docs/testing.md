@@ -19,6 +19,7 @@ bash tests/smoke.sh --host /tmp/rubato-host.png
 bash tests/smoke.sh --panel /tmp/rubato.png preview
 bash tests/smoke.sh --panel /tmp/rubato-cover.png art
 bash tests/smoke.sh --panel /tmp/rubato-dual.png dual
+bash tests/smoke.sh --panel /tmp/rubato-players.png players-small
 bash tests/smoke.sh --live
 bash tests/smoke.sh --benchmark 30
 ```

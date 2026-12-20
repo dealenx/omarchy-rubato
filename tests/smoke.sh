@@ -103,6 +103,8 @@ cover.fill(0xffc245ff)
 cover.savev(sys.argv[1], "png", [], [])
 ART
       ;;
+    players-small)
+      printf 'output * mode 800x400\n' > "$work/sway.conf" ;;
     preview)
       printf 'output * mode 960x640 scale 2 bg #101b1d solid_color\n' > "$work/sway.conf" ;;
   esac

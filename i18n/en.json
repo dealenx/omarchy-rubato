@@ -1,6 +1,7 @@
 {
   "play": "Play", "pause": "Pause", "previous": "Previous track", "next": "Next track",
   "shuffle": "Shuffle", "repeat": "Repeat", "seek": "Playback position",
+  "playing": "Playing", "paused": "Paused",
   "sources": "Choose player", "unknown": "Media player", "unavailable": "Playback controls unavailable",
   "panel": "Open media panel", "pin": "Pin this player", "unpin": "Unpin this player",
   "raise": "Show application", "settings": "Settings", "mixer": "Mixer",

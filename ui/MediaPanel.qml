@@ -19,6 +19,18 @@ FocusScope {
   readonly property alias seek: progress
   readonly property alias settingsPage: preferences.item
   property bool choosing: false
+  readonly property alias playerList: sources
+  readonly property bool canChoose: (service?.sessions.length ?? 0) > 1 && !service?.selection.pinned
+  onCanChooseChanged: if (!canChoose) choosing = false
+  onChoosingChanged: {
+    if (choosing) {
+      sources.sync()
+      sources.forceActiveFocus()
+    } else {
+      sources.order = []
+      if (showing && canChoose && !mixing && !configuring) picker.forceActiveFocus()
+    }
+  }
   property bool mixing: false
   property bool configuring: false
   onConfiguringChanged: {
@@ -49,6 +61,9 @@ FocusScope {
   Keys.onPressed: event => {
     if (mixing || configuring) return
     if (event.key === Qt.Key_P) service?.select(row, "pin")
+    else if (event.key === Qt.Key_S && canChoose) {
+      if (!event.isAutoRepeat) choosing = !choosing
+    }
     else if (event.key === Qt.Key_M && service?.prefs.audio.showMixer) mixing = true
     else return
     event.accepted = true
@@ -105,7 +120,12 @@ FocusScope {
     contentHeight: root.implicitHeight
     boundsBehavior: Flickable.StopAtBounds
     clip: true
-    onContentHeightChanged: if (contentHeight <= height) contentY = 0
+    function fitChooser() {
+      if (root.choosing) contentY = Math.max(0, contentHeight - height)
+      else if (contentHeight <= height) contentY = 0
+    }
+    onHeightChanged: fitChooser()
+    onContentHeightChanged: fitChooser()
     Loader {
       id: preferences
       active: root.configuring
@@ -239,40 +259,102 @@ FocusScope {
         }
       }
       Ui.Button {
+        id: picker
         visible: (root.service?.sessions.length ?? 0) > 1
         width: parent.width
         focusable: true
-        text: root.strings.t(root.service?.selection.pinned ? "pinned" : "sources")
-        enabled: !root.service?.selection.pinned
+        text: root.canChoose ? root.strings.t("sources") + " (" + root.service.sessions.length + ")"
+          : root.strings.t("pinned")
+        enabled: root.canChoose
         iconText: root.choosing ? "󰅃" : "󰅀"
+        Accessible.name: text
+        Accessible.role: Accessible.Button
+        Accessible.onPressAction: if (enabled) clicked()
         onClicked: root.choosing = !root.choosing
       }
       ListView {
         id: sources
         width: parent.width
-        visible: root.choosing && count > 1
-        height: Math.min(count, 4) * Style.space(36)
+        visible: root.choosing && root.canChoose
+        readonly property var rows: root.choosing ? root.service?.sessions ?? [] : []
+        readonly property int rowHeight: Math.max(Style.space(52), Style.font.body + Style.font.bodySmall + Style.space(20))
+        height: Math.min(count, 4) * rowHeight
         clip: true
-        model: root.service?.sessions ?? []
+        property var order: []
+        model: order
+        // Keep the cursor on the same instance when playback reorders sessions.
+        function sync() {
+          const ids = rows.map(r => r.id)
+          const cursor = order[currentIndex] ?? root.row?.id
+          const next = order.filter(id => ids.includes(id)).concat(ids.filter(id => !order.includes(id)))
+          if (next.length === order.length && next.every((id, i) => id === order[i])) return
+          order = next
+          currentIndex = next.includes(cursor) ? next.indexOf(cursor) : next.indexOf(root.row?.id)
+        }
+        onRowsChanged: if (root.choosing) sync()
+        function choose(id) {
+          if (!root.choosing || !root.canChoose) return
+          const target = rows.find(r => r.id === id)
+          if (target && root.service.select(target)) root.choosing = false
+        }
         activeFocusOnTab: true
-        Keys.onReturnPressed: if (currentItem) currentItem.clicked()
+        Keys.onReturnPressed: choose(order[currentIndex])
+        Keys.onEnterPressed: choose(order[currentIndex])
+        Keys.onSpacePressed: choose(order[currentIndex])
         delegate: Ui.Button {
           id: sourceButton
-          required property var modelData
+          required property int modelData
+          readonly property var session: sources.rows.find(r => r.id === modelData)
+          readonly property string sourceName: session?.source || root.strings.t("unknown")
+          readonly property string statusText: root.strings.t(session?.playing ? "playing" : "paused")
           width: sources.width
-          height: Style.space(36)
-          selected: modelData.player === root.player
+          height: sources.rowHeight
+          radius: tokens.radius
+          selected: modelData === root.row?.id
           hasCursor: sources.activeFocus && ListView.isCurrentItem
-          Accessible.name: modelData.source || modelData.label
-          onClicked: {
-            if (root.service.select(modelData)) root.choosing = false
-            root.forceActiveFocus()
-          }
-          Label {
+          Accessible.name: [sourceName, session?.label, statusText].filter(Boolean).join(", ")
+          Accessible.role: Accessible.Button
+          Accessible.selected: selected
+          Accessible.onPressAction: clicked()
+          onClicked: sources.choose(modelData)
+          RowLayout {
             anchors.fill: parent
-            anchors.margins: Style.space(6)
-            text: (sourceButton.modelData.playing ? "♫  " : "Ⅱ  ") + (sourceButton.modelData.source || root.strings.t("unknown"))
-              + (sourceButton.modelData.title ? " · " + sourceButton.modelData.title : "")
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(12)
+            spacing: Style.space(10)
+            Label {
+              text: sourceButton.selected ? "󰄬" : ""
+              Layout.preferredWidth: Style.space(18)
+              color: tokens.accent
+              font.pixelSize: Style.font.icon
+            }
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              spacing: Style.space(2)
+              Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                font.family: trackHeader.family
+                font.weight: Font.DemiBold
+                text: sourceButton.session?.title || sourceButton.sourceName
+              }
+              Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                font.family: trackHeader.family
+                font.pixelSize: Style.font.bodySmall
+                visible: text.length > 0
+                opacity: 0.8
+                text: [sourceButton.session?.title ? sourceButton.sourceName : "",
+                  sourceButton.session?.artist].filter(Boolean).join(" · ")
+              }
+            }
+            Label {
+              text: sourceButton.statusText
+              font.pixelSize: Style.font.bodySmall
+              color: sourceButton.session?.playing ? tokens.accent : Commons.Color.popups.text
+            }
           }
         }
       }

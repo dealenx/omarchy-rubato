@@ -64,6 +64,14 @@ ShellRoot {
     onTriggered: {
       root.check(root.first.opened && root.first.panel.loadedContent, "mapped popup")
       const page = Quickshell.env("RUBATO_PAGE")
+      if (page === "players" || page === "players-small") {
+        const view = root.first.panel.loadedContent
+        const list = view.playerList
+        const top = list.mapToItem(view, 0, 0).y
+        root.check(list.visible && list.count === 2 && top >= 0 && top + list.height <= view.height + 1,
+          "both player rows inside the popup")
+        if (page === "players-small") root.check(view.height < view.implicitHeight, "restricted popup height")
+      }
       if (page === "spotify") {
         const art = root.service.artwork
         root.check(art.spotifyCover && art.policy === "spotify" && !!art.image && !art.failed, "Spotify remote cover")
@@ -216,7 +224,10 @@ ShellRoot {
           Qt.callLater(function() {
             root.service.history.enqueue("append", {add:{app:"fixture", at: Math.floor(Date.now()/1000), title:"Track", artist:"Artist"}})
           })
-          if (page === "spotify") {
+          if (page === "players" || page === "players-small") {
+            root.service.players = [fixture, browser]
+            view.choosing = true
+          } else if (page === "spotify") {
             root.service.setArtwork("spotify")
             root.service.update("appearance", "colorMode", "dynamic")
             fixture.trackArtUrl = "https://i.scdn.co/image/ab67616d0000b2732c5b24ecfa39523a75c993c4"
@@ -326,6 +337,14 @@ ShellRoot {
   }
 
   Fixture { id: fixture }
+  Fixture {
+    id: browser
+    dbusName: "org.mpris.MediaPlayer2.chromium.instance2"
+    identity: "Chromium"
+    trackTitle: "Night Train"
+    trackArtist: "Signal Studio"
+    playbackState: 2
+  }
 
   // Only select targets inside this test service. No transport commands.
   Timer {
@@ -374,6 +393,25 @@ ShellRoot {
     check(label.textFormat === Text.PlainText && label.text.includes("<img"), "plain text")
     const panel = load("ui/MediaPanel.qml", host, { service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
     check(panel.seek.sampling, "progress enabled")
+    service.players = [fixture, browser]
+    panel.choosing = true
+    const list = panel.playerList
+    const browserId = service.sessions.find(r => r.player === browser).id
+    check(list.order.length === 2 && list.order[list.currentIndex] === service.current.id, "cursor starts on target")
+    list.currentIndex = list.order.indexOf(browserId)
+    browser.playbackState = 1
+    check(service.sessions[0].id === browserId && list.order[list.currentIndex] === browserId, "stable cursor across reorder")
+    browser.playbackState = 2
+    list.choose(browserId)
+    check(!panel.choosing && first.session.id === browserId && second.session.id === browserId
+      && fixture.playbackState === 1 && browser.playbackState === 2, "switch targets without transport")
+    panel.choosing = true
+    service.select(service.current, "pin")
+    check(!panel.choosing && !panel.canChoose, "pin closes chooser")
+    service.select(service.current, "pin")
+    panel.choosing = true
+    service.players = [fixture]
+    check(!panel.choosing && !list.order.length, "removed player closes chooser")
     check(service.update("bar", "maxWidth", 180), "save width")
     check(first.budget === Style.space(180) && second.budget === first.budget, "preferences shared")
     check(service.update("appearance", "preset", "minimal") && service.prefs.bar.maxWidth === 180, "merge")
