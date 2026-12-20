@@ -1,0 +1,176 @@
+import QtQuick
+import Quickshell
+import qs.Commons
+
+ShellRoot {
+  id: root
+  readonly property string plugin: "io.github.nsumbadze.rubato"
+  readonly property string base: "file://" + Quickshell.env("OMARCHY_PATH") + "/shell/"
+  readonly property string repo: Quickshell.env("RUBATO_URL")
+  property var service
+  property var registry
+  property var facade
+  property var bar
+  property bool sessionLocked: false
+  property var bootIntro: null
+  property var settings: ({id: plugin})
+  function pluginShellForId(id) { return id === plugin ? facade : null }
+  function configure(position) {
+    const config = {position, background:"opaque", layout:{
+      left:[settings], center:[{id:"test.clock"}], right:[]}}
+    facade.barConfig = config
+    if (bar) bar.barConfig = config
+    return config
+  }
+  function component(path) {
+    const c = Qt.createComponent(path)
+    if (c.status !== Component.Ready) throw Error(c.errorString())
+    return c
+  }
+  function install() {
+    registry.register(plugin, component(repo + "BarWidget.qml"), {firstParty:false, pluginId:plugin})
+  }
+  Fixture { id: fixture }
+  Component {
+    id: clock
+    Item {
+      implicitWidth: 90
+      implicitHeight: 28
+      Text { anchors.centerIn: parent; color: "white"; text: "12:30" }
+    }
+  }
+  Component.onCompleted: {
+    registry = component(base + "services/BarWidgetRegistry.qml").createObject(root)
+    facade = component(base + "services/PluginShellApi.qml").createObject(root, {
+      pluginId:plugin,
+      _serviceLookup:key => key === root.plugin ? root.service : null,
+      _updateSettings:(key, entry) => {
+        if (key !== root.plugin) return false
+        root.settings = entry
+        root.configure(root.bar.position)
+        return true
+      }
+    })
+    service = component(repo + "Service.qml").createObject(null, {shell:facade})
+    registry.register("test.clock", clock, {firstParty:true})
+    install()
+    bar = component(base + "plugins/bar/Bar.qml").createObject(null, {
+      glassSyncedLook:"opaque", shell:root, barWidgetRegistry:registry, barConfig:configure("top")
+    })
+    // Reassign after construction so the layout contains JavaScript arrays.
+    configure("top")
+  }
+
+  function check(ok, message) {
+    if (!ok) throw Error(message + " " + JSON.stringify(bar.debugBarGeometry()))
+  }
+  Timer {
+    running: true
+    repeat: true
+    interval: 600
+    property int step: 0
+    property int center
+    onTriggered: {
+      try {
+        const bar = root.bar
+        const widget = bar.moduleWidgets(root.plugin)[0]
+        const slots = bar.debugBarGeometry()
+        const slot = slots.find(s => s.id === root.plugin)
+        const clockSlot = slots.find(s => s.id === "test.clock")
+        const service = root.service
+        switch (step++) {
+          case 0:
+            root.check(widget && widget.mediaService === service && !slot.visible && clockSlot.visible, "initial")
+            center = clockSlot.x
+            service.players = [fixture]
+            break
+          case 1:
+            root.check(slot.visible && slot.x + slot.width < center && clockSlot.x === center, "placement")
+            widget.open()
+            fixture.trackTitle = "Long title ".repeat(100)
+            break
+          case 2:
+            root.check(widget.opened && widget.panel.loadedContent && center === clockSlot.x, "popup")
+            root.sessionLocked = true
+            break
+          case 3:
+            root.check(!widget.opened && service.locked, "lock")
+            root.sessionLocked = false
+            root.check(service.update("bar","maxWidth",128), "settings")
+            break
+          case 4:
+            root.check(service.prefs.bar.maxWidth === 128 && slot.visible, "width change")
+            root.configure("left")
+            break
+          case 5:
+            root.check(widget.vertical && slot.visible && widget.mode === "icon", "vertical")
+            widget.open()
+            break
+          case 6:
+            root.check(widget.opened && widget.panel.loadedContent, "left panel")
+            widget.close()
+            root.configure("bottom")
+            break
+          case 7:
+            root.check(!widget.vertical && slot.visible && clockSlot.x === center, "bottom")
+            widget.open()
+            break
+          case 8:
+            root.check(widget.opened && widget.panel.loadedContent, "bottom panel")
+            widget.close()
+            root.configure("right")
+            break
+          case 9:
+            root.check(widget.vertical && slot.visible, "right")
+            widget.open()
+            break
+          case 10:
+            root.check(widget.opened && widget.panel.loadedContent, "right panel")
+            root.registry.unregister(root.plugin)
+            break
+          case 11:
+            root.check(!service.widgets.length && !service.panelOwner, "unregister")
+            root.install()
+            break
+          case 12:
+            root.check(service.widgets.length === 1 && widget.session && slot.visible, "reload")
+            service.players = []
+            break
+          case 13:
+            root.check(!slot.visible, "empty")
+            root.check(IpcRegistry.call("rubato", "settings", []).ran, "settings IPC")
+            break
+          case 14:
+            root.check(slot.visible && widget.opened && widget.panel.loadedContent.configuring, "empty settings")
+            service.players = [fixture]
+            widget.panel.loadedContent.settingsPage.page = "priority"
+            widget.panel.loadedContent.settingsPage.change("excludedApplications", true)
+            break
+          case 15:
+            root.check(!widget.session && widget.opened && widget.panel.loadedContent.configuring, "last player excluded")
+            widget.close()
+            break
+          case 16:
+            root.check(!slot.visible && !widget.opened, "collapsed after exclusion")
+            IpcRegistry.call("rubato", "settings", [])
+            break
+          case 17:
+            root.check(widget.opened && widget.panel.loadedContent.configuring, "reopen settings")
+            widget.panel.loadedContent.settingsPage.write("priority", "excludedApplications", [])
+            widget.panel.loadedContent.configuring = false
+            break
+          case 18:
+            root.check(slot.visible && widget.session && widget.opened, "recover excluded player")
+            widget.panel.loadedContent.mixing = true
+            IpcRegistry.call("rubato", "settings", [])
+            break
+          case 19:
+            root.check(widget.panel.loadedContent.configuring && !widget.panel.loadedContent.mixing &&
+                       !service.audio.mixerOpen, "exclusive settings view")
+            console.log("RUBATO_PASS installed bar")
+            Qt.quit()
+        }
+      } catch (e) { console.error(e); Qt.exit(1) }
+    }
+  }
+}

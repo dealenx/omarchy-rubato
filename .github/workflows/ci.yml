@@ -1,0 +1,44 @@
+name: Rubato checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Policy, package and display tests
+        run: node --test tests/*.test.mjs
+      - name: History and artwork boundaries
+        run: /usr/bin/python3 -B tests/private_io_test.py
+      - name: Check test harness syntax
+        run: bash -n tests/smoke.sh
+  compatibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: rubato
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: omacom/omarchy
+          ref: 9623d416d69cca1d4c3429ab9a5e3a58e4eb9f17
+          persist-credentials: false
+          path: host
+          sparse-checkout: bin
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: omacom/omarchy-plugin-marketplace
+          ref: ed466ef775ba1d887ed1eeaef0a60003fc1b0e91
+          persist-credentials: false
+          path: marketplace
+          sparse-checkout: site/assets/js
+      - name: Validate with the pinned Omarchy tools
+        run: |
+          bash host/bin/omarchy-plugin-validate rubato
+          cp marketplace/site/assets/js/compat-check.js compat-check.mjs
+          cd rubato
+          node tests/marketplace.mjs
