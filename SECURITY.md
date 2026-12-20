@@ -24,8 +24,15 @@ Only the selected session's visible artwork is requested. A short-lived
 helper receives a JSON request over stdin. It runs separately under your
 user account with process limits. This is not a security sandbox.
 
-Local input is limited to owned regular files under ~/Music and ~/Pictures
-with no symlink traversal. Many players store cached covers elsewhere, so
+Local input accepts owned regular files under ~/Music and ~/Pictures
+without symlink traversal. For browser sessions the helper also accepts
+temporary PNGs directly under /tmp with a .com.google.Chrome. or
+.org.chromium.Chromium. prefix and six alphanumeric characters. Browser
+identity can be spoofed. The opened descriptor must refer to a regular
+file owned by the current user with mode 0600 and one link. The same size,
+decode and thumbnail cache rules apply. Browser artwork may leave cached
+thumbnails even with history off. Turn artwork off and delete cached covers
+to remove them. Many players store cached covers elsewhere, so
 some artwork will be unavailable. Remote loading requires explicit opt-in.
 Spotify mode allows local files plus only HTTPS URLs at i.scdn.co with an
 /image/ path and a 40-digit hexadecimal ID. The helper checks that exact

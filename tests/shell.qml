@@ -59,21 +59,45 @@ ShellRoot {
   }
   Timer {
     id: finish
-    interval: 1400
+    property string retryPath: ""
+    interval: Quickshell.env("RUBATO_PAGE") === "spotify" ? 10500 : 1400
     onTriggered: {
       root.check(root.first.opened && root.first.panel.loadedContent, "mapped popup")
       const page = Quickshell.env("RUBATO_PAGE")
+      if (page === "spotify") {
+        const art = root.service.artwork
+        root.check(art.spotifyCover && art.policy === "spotify" && !!art.image && !art.failed, "Spotify remote cover")
+        root.check(root.first.panel.loadedContent.header.coverItem.ready, "Spotify thumbnail visible")
+        console.log("RUBATO_PASS Spotify CDN to panel")
+        Qt.quit()
+        return
+      }
       if (["art", "wide", "rounded"].includes(page)) {
         const header = root.first.panel.loadedContent.header
         root.check(header.coverItem.ready, "thumbnail decoded")
+        root.check(root.service.artwork.status === "coverReady", "Qt confirmed the loaded thumbnail")
         root.check(header.landscape === (page === "wide"), "thumbnail shape")
         if (page === "wide") root.check(Math.abs(header.coverItem.width / header.coverItem.height - 16/9) < 0.03, "landscape ratio")
         if (page === "rounded") root.check(header.coverItem.rounded, "rounded GPU cover")
         const art = root.service.artwork
         root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
         root.check(art.accent.r > 0.9 && art.accent.g > 0.6 && art.accent.b < 0.4, "dynamic accent")
+        if (!retryPath) {
+          retryPath = art.image
+          art.reportDecode(art.generation - 1, retryPath, false)
+          root.check(art.status === "coverReady", "ignore stale decode errors")
+          art.reportDecode(art.generation, retryPath, false)
+          root.check(art.status === "coverDisplay" && !art.image, "surface Qt image failure")
+          art.reportDecode(art.generation, retryPath, true)
+          root.check(art.failed && !art.decoded, "ignore late acknowledgement")
+          art.refresh(true)
+          root.check(art.rebuild && art.status === "coverLoading", "retry bypasses rejected thumbnail")
+          restart()
+          return
+        }
+        root.check(art.image === retryPath && art.decoded, "rebuilt thumbnail returned to the panel")
         root.service.update("appearance","artworkPolicy","off")
-        root.check(!art.image && !art.url, "clear artwork")
+        root.check(!art.image && !art.url && !art.decoded, "clear artwork")
         art.clearCache()
       }
       root.first.panel.loadedContent.configuring = false
@@ -134,6 +158,14 @@ ShellRoot {
       const ipc = IpcRegistry.call("rubato", "status", [])
       root.check(ipc.ran, "missing IPC handler")
       console.log("RUBATO_COUNTS", ipc.output)
+      if (Quickshell.env("RUBATO_LIVE_COVERS") === "1") {
+        liveCovers.panel = root.load("ui/MediaPanel.qml", host, {
+          service: root.service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
+          showing: true, width: 340
+        })
+        liveCovers.start()
+        return
+      }
       if (Quickshell.env("RUBATO_LIVE") !== "1") {
         if (Quickshell.env("RUBATO_BUS_TEST") === "history") {
           root.service.players = [fixture]
@@ -184,7 +216,11 @@ ShellRoot {
           Qt.callLater(function() {
             root.service.history.enqueue("append", {add:{app:"fixture", at: Math.floor(Date.now()/1000), title:"Track", artist:"Artist"}})
           })
-          if (["art", "wide", "rounded"].includes(page)) {
+          if (page === "spotify") {
+            root.service.setArtwork("spotify")
+            root.service.update("appearance", "colorMode", "dynamic")
+            fixture.trackArtUrl = "https://i.scdn.co/image/ab67616d0000b2732c5b24ecfa39523a75c993c4"
+          } else if (["art", "wide", "rounded"].includes(page)) {
             root.service.update("appearance", "colorMode", "dynamic")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
           } else if (page === "mixer") view.mixing = true
@@ -291,6 +327,46 @@ ShellRoot {
 
   Fixture { id: fixture }
 
+  // Only select targets inside this test service. No transport commands.
+  Timer {
+    id: liveCovers
+    property var panel: null
+    property bool spotify: true
+    property int target: 0
+    property int ticks: 0
+    property bool failed: false
+    repeat: true
+    interval: 100
+    onTriggered: {
+      const s = root.service
+      const row = s.sessions.find(r => spotify
+        ? /^org\.mpris\.MediaPlayer2\.spotify($|\.)/i.test(r.name)
+        : r.browser && String(r.player.trackArtUrl).startsWith("file:///tmp/"))
+      if (!target && row && s.select(row, "pin")) {
+        target = row.id
+        s.setArtwork(spotify ? "spotify" : "local-safe")
+        s.update("appearance", "colorMode", "dynamic")
+      }
+      const matched = target && s.current?.id === target && root.first.session?.id === target
+        && root.second.session?.id === target
+      const ready = matched && s.artwork.status === "coverReady"
+        && [panel.header.coverItem, root.first.coverItem, root.second.coverItem].every(
+          item => item.visible && item.ready && item.source === s.artwork.image)
+      if (!ready && ++ticks < 120 && !(matched && s.artwork.failed)) return
+      console.log("RUBATO_COVER", spotify ? "Spotify" : "Browser", matched ? s.artwork.status : "noTarget", !!ready)
+      if (!ready) failed = true
+      s.setArtwork("off")
+      if (spotify) {
+        spotify = false
+        ticks = target = 0
+        return
+      }
+      stop()
+      if (failed) Qt.exit(1)
+      else { console.log("RUBATO_PASS"); Qt.quit() }
+    }
+  }
+
   function exercise() {
     service.players = [fixture]
     check(first.visible && second.visible && first.session.playing, "playing")
@@ -353,6 +429,20 @@ ShellRoot {
     check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "Spotify rejects arbitrary hosts")
     fixture.trackArtUrl = "https://i.scdn.co/image/" + "a".repeat(40)
     check(service.artwork.url === fixture.trackArtUrl, "allow Spotify cover")
+    const prefix = "file:///tmp/omarchy-rubato/"
+    const digest = "a".repeat(64)
+    const art = service.artwork
+    check(art.isThumbnail(prefix + digest + ".png"), "legacy cache name")
+    check(art.isThumbnail(prefix + digest + "-" + digest + ".png"), "current cache name")
+    check(!art.isThumbnail("https://example.invalid/omarchy-rubato/" + digest + ".png"), "reject remote worker output")
+    check(!art.decoded && art.status === "coverLoading", "no success before decoding")
+    art.reportDecode(art.generation, "", true)
+    check(!art.decoded, "ignore empty decode acknowledgement")
+    art.acceptResult({error:"coverDenied"})
+    check(IpcRegistry.call("rubato", "artworkStatus", []).output === "coverDenied", "artwork diagnostics")
+    art.acceptResult({error:"https://example.invalid/private"})
+    check(art.status === "coverFailed", "no arbitrary error content")
+    art.refresh()
     const albumGeneration = service.artwork.generation
     fixture.next()
     check(service.artwork.generation === albumGeneration, "keep Spotify art across tracks")

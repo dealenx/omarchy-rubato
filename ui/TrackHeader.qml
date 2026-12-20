@@ -8,7 +8,7 @@ Rectangle {
   id: header
   required property Tokens tokens
   required property var row
-  required property string image
+  required property var artwork
   required property string unknown
   property bool preview: false
   readonly property alias coverItem: cover
@@ -44,7 +44,7 @@ Rectangle {
         ? (header.stacked ? layout.width : Math.min(layout.width * 0.44, size * aspect)) : size)
       Layout.preferredHeight: header.landscape ? Layout.preferredWidth / Math.min(aspect, 2.4) : size
       radius: header.tokens.radius
-      source: header.image
+      artwork: header.artwork
       accent: header.tokens.accent
       MouseArea {
         anchors.fill: parent

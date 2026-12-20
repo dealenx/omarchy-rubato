@@ -30,6 +30,7 @@ Ui.BarWidget {
   readonly property bool fusion: preset === "fusion"
   readonly property color accent: mediaService?.artwork.accent ?? "transparent"
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
+  readonly property alias coverItem: barCover
   readonly property alias labelItem: label
   readonly property alias panel: popup.item
   property bool popoutSwitchClosing: false
@@ -142,7 +143,8 @@ Ui.BarWidget {
     anchors.rightMargin: anchors.leftMargin
     spacing: Style.space(4)
     Rubato.Cover {
-      source: root.mediaService?.artwork.image ?? ""
+      id: barCover
+      artwork: root.mediaService?.artwork ?? null
       accent: root.accent
       visible: root.full || root.mode === "artwork"
       Layout.preferredWidth: Math.min(root.barSize - (root.minimal ? 8 : 4), Style.space(20))

@@ -196,20 +196,17 @@ Column {
           accent: root.service.artwork.accent
         }
         row: root.service.current
-        image: visible ? root.service.artwork.image : ""
+        artwork: visible ? root.service.artwork : null
         unknown: root.t("unknown")
       }
       Choices { key: "artworkPolicy"; values: ["off", "local-safe", "spotify", "https"] }
       Note {
-        readonly property var art: root.service.artwork
-        text: root.t(art.policy === "off" ? "coverOff" : art.failed ? "coverFailed"
-          : !art.candidate ? "coverMissing" : !art.url ? (art.spotifyCover ? "allowSpotify" : "coverBlocked")
-          : art.image ? "coverReady" : "coverLoading")
+        text: root.t(root.service.artwork.status)
       }
       Button {
         text: root.t("retry")
         visible: root.service.artwork.failed
-        onClicked: root.service.artwork.refresh()
+        onClicked: root.service.artwork.refresh(true)
       }
       Button {
         visible: root.service.artwork.policy === "off"

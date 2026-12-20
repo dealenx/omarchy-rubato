@@ -19,13 +19,14 @@ cp tests/shell.qml tests/Fixture.qml "$work/config/"
 export RUBATO_URL="$(node -p 'require("url").pathToFileURL(process.cwd() + "/").href')"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=
 unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE RUBATO_BENCH
-export RUBATO_LIVE=0 RUBATO_PANEL=0 RUBATO_BUS_TEST=0
+export RUBATO_LIVE_COVERS=0 RUBATO_LIVE=0 RUBATO_PANEL=0 RUBATO_BUS_TEST=0
 original_runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
 export XDG_CACHE_HOME="$work/cache" XDG_RUNTIME_DIR="$work"
 echo "<busconfig><type>session</type><listen>unix:tmpdir=$work</listen><policy context=\"default\"><allow send_destination=\"*\"/><allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>" > "$work/bus.conf"
 limit=35
 runner=(dbus-run-session --config-file="$work/bus.conf" --)
-if [[ ${1:-} == --live ]]; then
+if [[ ${1:-} == --live || ${1:-} == --live-covers ]]; then
+  if [[ $1 == --live-covers ]]; then export RUBATO_LIVE_COVERS=1 XDG_STATE_HOME="$work/state"; fi
   export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$original_runtime/bus}
   export RUBATO_LIVE=1
   export PIPEWIRE_RUNTIME_DIR="$original_runtime"

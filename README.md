@@ -54,7 +54,9 @@ to logical screen width and the configured cap. Use **Bar → Use this display�
 layout** to tune a busy screen separately. Vertical bars use an icon.
 Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
 Spotify** to allow Spotify CDN covers and safe local files. Local restricts
-artwork to owned images under Music or Pictures. HTTPS also allows other
+artwork to owned images under Music or Pictures and private Chrome or
+Chromium PNGs shared through MPRIS. YouTube covers work when the browser
+provides a supported image. HTTPS also allows other
 public HTTPS hosts. Appearance shows cover status and offers retry on failure.
 Spotify images can be reused for seven days. Turn artwork off to access
 **Delete cached covers**. The panel shows only supported playback actions.
@@ -81,6 +83,7 @@ Rubato does not edit bindings or claim the stock `media` IPC target.
 | `playPause`, `play`, `pause`, `previous`, `next` | Control the selected player |
 | `sourceNext`, `sourcePrevious`, `togglePin` | Manage the target |
 | `cancelInterruption` | Forget automatic claims without starting playback |
+| `artworkStatus` | Report a cover status code without exposing URLs, file paths or metadata |
 | `status` | Return discovered, playing and paused counts only |
 
 ## Interruption and privacy

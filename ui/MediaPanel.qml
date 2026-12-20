@@ -146,7 +146,7 @@ FocusScope {
         width: parent.width
         tokens: root.visuals
         row: root.row
-        image: root.service?.artwork.image ?? ""
+        artwork: root.service?.artwork ?? null
         unknown: root.strings.t("unknown")
       }
 

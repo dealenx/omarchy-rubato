@@ -208,6 +208,7 @@ Item {
 
   ShellIpc {
     target: "rubato"
+    function artworkStatus(): string { return root.locked ? "locked" : root.artwork.status }
     function status(): string { return JSON.stringify(Model.summary(root.players.length, root.sessions)) }
     function settings(): void { root.togglePanel(true) }
     function toggle(): void { root.togglePanel() }

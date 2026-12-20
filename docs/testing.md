@@ -73,6 +73,20 @@ bash tests/smoke.sh --benchmark 30
   marketplace checker. The latter requires the adjacent checkout prepared
   by CI. It does not publish a listing or confer marketplace verification.
 
+### Optional online artwork test
+
+Run `bash tests/smoke.sh --panel "" spotify` explicitly to test a fixed
+public Spotify image in the isolated panel. This contacts i.scdn.co and
+uses a temporary cache. It reads no personal player metadata and changes
+no live settings. The normal test suite does not request remote covers.
+
+With Spotify and Chrome or Chromium active or paused, run
+`bash tests/smoke.sh --live-covers` to check both live images. This
+explicitly permits a Spotify CDN fetch for the current cover. The test
+uses a temporary cache and in-memory preferences. It switches the test
+service between the two sessions and requires Qt to load each thumbnail
+in the offscreen panel and both bar widgets. It sends no playback commands.
+
 ## Performance
 
 The benchmark uses an offscreen shell, a private session bus and a private

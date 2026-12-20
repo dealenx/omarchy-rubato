@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import tempfile
 import time
@@ -55,8 +56,42 @@ class PrivateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 io.cover({"url": "https://example.org/a", "remote": False})
 
-    @patch.object(io.signal, "alarm")
-    def test_spotify_only(self, alarm):
+    def test_diagnostic_codes(self):
+        path = self.home / "Music" / "private.jpg"
+        request = dict(operation="cover", url=path.as_uri(), diagnostics=True)
+        self.assertEqual(self.run_helper(**request), {"error": "coverLocal"})
+        path.write_bytes(b"invalid")
+        self.assertEqual(self.run_helper(**request), {"error": "coverFormat"})
+        with patch.object(io, "connect"), patch.object(io.http.client, "HTTPSConnection") as client:
+            for status, reason in [(403, "coverDenied"), (404, "coverNotFound"),
+                                   (429, "coverRateLimit"), (503, "coverServer")]:
+                client.return_value.getresponse.return_value.status = status
+                with self.assertRaisesRegex(io.CoverError, reason):
+                    io.fetch_cover("https://example.org/private")
+
+    def test_connection_fallback(self):
+        addresses = [(io.socket.AF_INET, io.socket.SOCK_STREAM, 6, "", (ip, 443))
+                     for ip in ("1.1.1.1", "8.8.8.8")]
+        with patch.object(io.socket, "getaddrinfo", return_value=addresses), \
+                patch.object(io.socket, "socket") as factory, patch.object(io.ssl, "create_default_context") as tls:
+            sock = factory.return_value.__enter__.return_value
+            sock.connect.side_effect = [OSError(), None]
+            io.connect("example.org")
+            self.assertEqual(sock.connect.call_count, 2)
+            tls.return_value.wrap_socket.assert_called_once_with(sock, server_hostname="example.org")
+            sock.connect.reset_mock()
+            sock.connect.side_effect = None
+            tls.return_value.wrap_socket.side_effect = io.ssl.SSLCertVerificationError()
+            with self.assertRaisesRegex(io.CoverError, "coverTls"):
+                io.fetch_cover("https://example.org/test")
+            self.assertEqual(sock.connect.call_count, 1)
+            sock.connect.reset_mock()
+            addresses.append((io.socket.AF_INET, io.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443)))
+            with self.assertRaisesRegex(io.CoverError, "coverBlocked"):
+                io.connect("example.org")
+            sock.connect.assert_not_called()
+
+    def test_spotify_only(self):
         allowed = "https://i.scdn.co/image/" + "a" * 40
         with patch.object(io, "connect", side_effect=AssertionError("unexpected request")):
             for bad in (allowed + "?id=x", allowed + "#x", allowed[:-1], allowed + "/extra",
@@ -94,11 +129,13 @@ class PrivateTest(unittest.TestCase):
             fetch.assert_called_once_with(url, spotify_only=True)
             with self.assertRaises(ValueError):
                 io.cover(dict(request, remote="off"))
+            self.assertEqual(io.cover(dict(request, rebuild=True)), uri)
+            self.assertEqual(fetch.call_count, 2)
             path.write_bytes(b"invalid")
             self.assertEqual(io.cover(request), uri)
             os.utime(path, (1, 1))
             self.assertEqual(io.cover(request), uri)
-            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(fetch.call_count, 4)
             path.unlink()
             other = self.home / "untouched"
             other.write_bytes(b"private")
@@ -115,6 +152,34 @@ class PrivateTest(unittest.TestCase):
             self.assertTrue(self.run_helper(operation="clearCovers"))
             self.assertTrue(marker.exists())
             self.assertFalse(io.thumbnails(path.parent))
+
+    def test_browser_artwork(self):
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 48, 32)
+        image.fill(0x00cc99ff)
+        path = Path("/tmp") / (".com.google.Chrome." + secrets.token_hex(3))
+        path.touch(mode=0o600, exist_ok=False)
+        self.addCleanup(path.unlink, missing_ok=True)
+        path.write_bytes(image.save_to_bufferv("png", [], [])[1])
+        request = dict(operation="cover", remote="local-safe", url=path.as_uri(), browser=True)
+        self.assertTrue(self.run_helper(**request).endswith(".png"))
+        for change in (dict(browser=False), dict(remote="off"), dict(url=path.as_uri() + "?q"),
+                       dict(url=path.as_uri().replace("/tmp/", "/tmp/../tmp/"))):
+            self.run_helper(False, **(request | change))
+        path.chmod(0o644)
+        self.run_helper(False, **request)
+        path.chmod(0o600)
+        link = path.with_name(".org.chromium.Chromium." + secrets.token_hex(3))
+        link.hardlink_to(path)
+        self.addCleanup(link.unlink, missing_ok=True)
+        self.run_helper(False, **request)
+        link.unlink()
+        link.symlink_to(path)
+        self.run_helper(False, **(request | dict(url=link.as_uri())))
+        path.write_bytes(image.save_to_bufferv("jpeg", [], [])[1])
+        self.run_helper(False, **request)
 
     def test_paths(self):
         path = self.home / "Music" / "image.png"

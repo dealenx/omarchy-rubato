@@ -20,6 +20,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 MIB = 1024 * 1024
 SPOTIFY_COVER = re.compile(r"https://i\.scdn\.co/image/[0-9a-fA-F]{40}")
 CACHE_FILE = re.compile(r"(?:[a-f0-9]{64}-)?[a-f0-9]{64}\.png")
+BROWSER_FILE = re.compile(r"/tmp/\.(?:com\.google\.Chrome|org\.chromium\.Chromium)\.[A-Za-z0-9]{6}")
 CACHE_TTL = 7 * 86400
 
 
@@ -47,10 +48,12 @@ def atomic(path, data):
             Path(output.name).unlink(missing_ok=True)
 
 
-def read_regular(path, limit):
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+def read_regular(path, limit, *, dir_fd=None, private=False):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd), "rb") as f:
         info = os.fstat(f.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size > limit or info.st_uid != os.getuid():
+            raise ValueError()
+        if private and (stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
             raise ValueError()
         value = f.read(limit + 1)
         if len(value) > limit:
@@ -94,9 +97,19 @@ def history(request):
     return rows[-50:]
 
 
-def local(url):
+def local(url, browser=False):
     if url.netloc or url.query or url.fragment:
         raise ValueError()
+    if browser and BROWSER_FILE.fullmatch(url.path):
+        # MPRIS identity is only a hint. Check the opened file itself.
+        fd = os.open("/tmp", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            data = read_regular(Path(url.path).name, 8 * MIB, dir_fd=fd, private=True)
+        finally:
+            os.close(fd)
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError()
+        return data
     path = Path(unquote(url.path, errors="strict"))
     for base in (Path.home() / "Music", Path.home() / "Pictures"):
         if not path.is_relative_to(base) or ".." in path.parts:
@@ -108,10 +121,14 @@ def local(url):
                 child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
                 os.close(fd)
                 fd = child
-            return read_regular(Path("/proc/self/fd") / str(fd) / path.name, 8 * MIB)
+            return read_regular(path.name, 8 * MIB, dir_fd=fd)
         finally:
             os.close(fd)
     raise ValueError()
+
+
+class CoverError(ValueError):
+    """Only fixed error codes can cross the helper boundary."""
 
 
 def connect(host):
@@ -119,17 +136,24 @@ def connect(host):
     for _, _, _, _, address in results:
         ip = ipaddress.ip_address(address[0])
         if not ip.is_global or ip.is_multicast or ip.is_reserved or getattr(ip, "ipv4_mapped", None):
-            raise ValueError()
-    # Use the validated sockaddr directly, with the original hostname for TLS.
-    family, kind, proto, _, address = results[0]
-    with socket.socket(family, kind, proto) as sock:
-        sock.settimeout(5)
-        sock.connect(address)
-        return ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            raise CoverError("coverBlocked")
+    # Try a second validated route if the first address is unreachable.
+    # Never re-resolve the host or retry after a certificate failure.
+    for family, kind, proto, _, address in results[:3]:
+        try:
+            with socket.socket(family, kind, proto) as sock:
+                sock.settimeout(1.5)
+                sock.connect(address)
+                sock.settimeout(5)
+                return ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+        except ssl.SSLError:
+            raise
+        except OSError:
+            continue
+    raise CoverError("coverNetwork")
 
 
 def download(value, spotify_only=False):
-    signal.alarm(5)
     for _ in range(4):
         # Check the complete destination again on each redirect.
         if spotify_only and not SPOTIFY_COVER.fullmatch(value):
@@ -141,16 +165,20 @@ def download(value, spotify_only=False):
         connection = http.client.HTTPSConnection(u.hostname, timeout=5)
         try:
             connection.sock = connect(u.hostname)
-            connection.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""))
+            connection.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""),
+                               headers={"Accept": "image/jpeg, image/png", "User-Agent": "Rubato/1.0"})
             response = connection.getresponse()
             if response.status in (301, 302, 303, 307, 308):
                 value = urljoin(value, response.headers["Location"])
                 continue
-            if response.status != 200 or response.headers.get_content_type() not in ("image/png", "image/jpeg"):
-                raise ValueError()
+            if response.status != 200:
+                raise CoverError({403: "coverDenied", 404: "coverNotFound", 429: "coverRateLimit"}
+                                 .get(response.status, "coverServer"))
+            if response.headers.get_content_type() not in ("image/png", "image/jpeg"):
+                raise CoverError("coverFormat")
             data = response.read(8 * MIB + 1)
             if len(data) > 8 * MIB:
-                raise ValueError()
+                raise CoverError("coverFormat")
             return data
         finally:
             connection.close()
@@ -252,6 +280,19 @@ def cached_cover(folder, key):
     return None
 
 
+def fetch_cover(value, spotify_only=False):
+    try:
+        return download(value, spotify_only=spotify_only)
+    except CoverError:
+        raise
+    except ssl.SSLError as error:
+        raise CoverError("coverTls") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise CoverError("coverNetwork") from error
+    except (ValueError, KeyError) as error:
+        raise CoverError("coverBlocked") from error
+
+
 def cover(request):
     value = request["url"]
     if not isinstance(value, str) or len(value) > 4096 or any(ord(c) < 32 for c in value):
@@ -260,25 +301,38 @@ def cover(request):
     remote = request.get("remote")
     data = None
     if u.scheme == "file":
-        data = local(u)
+        try:
+            if remote == "off":
+                raise ValueError()
+            data = local(u, browser=request.get("browser") is True and remote in ("local-safe", "spotify", "https"))
+        except (ValueError, OSError) as error:
+            raise CoverError("coverLocal") from error
     elif u.scheme == "https" and remote in ("spotify", "https"):
         # Only Spotify's fixed-format image IDs can bypass a new request.
         # Other URLs may be mutable or contain private, expiring parameters.
         if not SPOTIFY_COVER.fullmatch(value):
             if remote == "spotify":
                 raise ValueError()
-            data = download(value)
+            data = fetch_cover(value)
     else:
         raise ValueError()
-    folder = directory("CACHE")
+    try:
+        folder = directory("CACHE")
+    except (ValueError, OSError) as error:
+        raise CoverError("storageError") from error
     source = b"bytes:" + data if data is not None else b"spotify:" + value.encode("ascii")
     key = hashlib.sha256(source).hexdigest()
-    hit = cached_cover(folder, key)
+    hit = None if request.get("rebuild") is True else cached_cover(folder, key)
     if hit:
         return hit
     if data is None:
-        data = download(value, spotify_only=True)
-    png = raster(data)
+        data = fetch_cover(value, spotify_only=True)
+    try:
+        png = raster(data)
+    except ImportError as error:
+        raise CoverError("coverDecoder") from error
+    except Exception as error:
+        raise CoverError("coverFormat") from error
     path = folder / (key + "-" + hashlib.sha256(png).hexdigest() + ".png")
     atomic(path, png)
     used = 0
@@ -299,7 +353,12 @@ if __name__ == "__main__":
     try:
         request = json.loads(sys.stdin.buffer.read(65536))
         if request["operation"] == "cover":
-            result = cover(request)
+            try:
+                result = cover(request)
+            except (CoverError, OSError) as error:
+                if request.get("diagnostics") is not True:
+                    raise
+                result = {"error": error.args[0] if isinstance(error, CoverError) else "storageError"}
         elif request["operation"] == "clearCovers":
             result = clear_covers()
         else:

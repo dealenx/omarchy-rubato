@@ -7,7 +7,8 @@ import qs.Commons
 // An original equalizer tile. Never pass player-provided artwork URLs to Qt.
 Rectangle {
   id: tile
-  property string source: ""
+  required property var artwork
+  readonly property string source: artwork?.image ?? ""
   property color accent: Commons.Color.accent
   readonly property bool ready: coverImage.status === Image.Ready
   readonly property real aspect: ready && coverImage.sourceSize.height > 0
@@ -28,6 +29,15 @@ Rectangle {
     anchors.fill: parent
     source: tile.source
     asynchronous: true
+    onStatusChanged: {
+      if (status !== Image.Ready && status !== Image.Error) return
+      const owner = tile.artwork
+      if (!owner || !tile.source) return
+      const ticket = owner.generation
+      const path = tile.source
+      const ok = status === Image.Ready
+      Qt.callLater(function() { owner?.reportDecode(ticket, path, ok) })
+    }
     cache: false
     fillMode: Image.PreserveAspectFit
     opacity: tile.ready ? 1 : 0

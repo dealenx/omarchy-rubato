@@ -26,10 +26,45 @@ Item {
   readonly property string requestKey: {
     if (!url) return ""
     const row = service.current
-    return JSON.stringify([policy, url, spotifyCover ? null : [row?.id, row?.track]])
+    return JSON.stringify([policy, url, spotifyCover ? null : [row?.id, row?.track, row?.browser]])
   }
   property string image: ""
-  property bool failed: false
+  property bool decoded: false
+  property string failure: ""
+  readonly property bool failed: failure !== ""
+  readonly property string status: policy === "off" ? "coverOff" : failed ? failure
+    : !candidate ? "coverMissing" : !url ? (spotifyCover ? "allowSpotify" : "coverBlocked")
+    : decoded && image ? "coverReady" : "coverLoading"
+
+  // The helper only confirms that a thumbnail was written. Wait for an
+  // actual Image consumer before declaring success, including on the bar.
+  function reportDecode(ticket, path, ok) {
+    if (ticket !== generation || !path || path !== image) return
+    if (!ok) {
+      failure = "coverDisplay"
+      image = ""
+      decoded = false
+      return
+    }
+    decoded = true
+  }
+
+  function isThumbnail(result) {
+    // Either filename can be returned while the shell reloads the plugin.
+    return typeof result === "string" && /^file:\/\/\/.*\/omarchy-rubato\/(?:[a-f0-9]{64}-)?[a-f0-9]{64}\.png$/.test(result)
+  }
+  function acceptResult(result) {
+    decoded = false
+    if (isThumbnail(result)) {
+      image = result
+      failure = ""
+      return
+    }
+    const known = ["coverBlocked", "coverDenied", "coverNotFound", "coverRateLimit",
+      "coverServer", "coverFormat", "coverNetwork", "coverTls", "coverDecoder", "coverLocal", "storageError"]
+    image = ""
+    failure = known.includes(result?.error) ? result.error : "coverFailed"
+  }
   property string cacheStatus: ""
   function clearCache() {
     if (policy !== "off" || worker.request) return
@@ -39,11 +74,14 @@ Item {
   readonly property bool busy: !!worker.request
   onPolicyChanged: cacheStatus = ""
   property int generation: 0
-  onRequestKeyChanged: refresh()
-  function refresh() {
+  onRequestKeyChanged: refresh(false)
+  property bool rebuild: false
+  function refresh(retry) {
+    rebuild = retry === true && failure === "coverDisplay"
     generation++
+    decoded = false
     image = ""
-    failed = false
+    failure = ""
     debounce.stop()
     if (worker.running && worker.request?.operation === "cover") worker.running = false
     if (url) debounce.restart()
@@ -54,7 +92,8 @@ Item {
     onTriggered: {
       if (!root.url) return
       if (worker.request) { restart(); return }
-      worker.start({operation: "cover", url: root.url, remote: root.policy, generation: root.generation})
+      worker.start({operation: "cover", diagnostics: true, rebuild: root.rebuild, url: root.url,
+        browser: !!root.service.current?.browser, remote: root.policy, generation: root.generation})
     }
   }
   PrivateJob {
@@ -65,9 +104,7 @@ Item {
         return
       }
       if (input?.generation !== root.generation || input.url !== root.url) return
-      if (typeof result === "string" && /^file:\/\/\/.*\/[a-f0-9]{64}-[a-f0-9]{64}\.png$/.test(result))
-        root.image = result
-      else root.failed = true
+      root.acceptResult(result)
     }
   }
   ColorQuantizer {
