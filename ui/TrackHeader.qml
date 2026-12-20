@@ -11,6 +11,9 @@ Rectangle {
   required property string image
   required property string unknown
   property bool preview: false
+  readonly property alias coverItem: cover
+  readonly property bool landscape: !preview && cover.aspect >= 1.45
+  signal coverClicked()
   readonly property bool stacked: tokens.minimal
   readonly property bool fusion: !stacked && !tokens.nativeStyle
   readonly property int inset: fusion ? Style.space(14) : 0
@@ -34,12 +37,21 @@ Rectangle {
     columnSpacing: Style.space(14)
     rowSpacing: Style.space(14)
     Cover {
+      id: cover
+      readonly property real size: header.preview ? Style.space(header.stacked ? 58 : 44) : header.tokens.cover
       Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-      Layout.preferredWidth: Math.min(header.preview ? Style.space(header.stacked ? 58 : 44) : header.tokens.cover, layout.width)
-      Layout.preferredHeight: Layout.preferredWidth
+      Layout.preferredWidth: Math.min(layout.width, header.landscape
+        ? (header.stacked ? layout.width : Math.min(layout.width * 0.44, size * aspect)) : size)
+      Layout.preferredHeight: header.landscape ? Layout.preferredWidth / Math.min(aspect, 2.4) : size
       radius: header.tokens.radius
       source: header.image
       accent: header.tokens.accent
+      MouseArea {
+        anchors.fill: parent
+        enabled: !header.preview
+        cursorShape: Qt.PointingHandCursor
+        onClicked: header.coverClicked()
+      }
     }
     ColumnLayout {
       Layout.fillWidth: true

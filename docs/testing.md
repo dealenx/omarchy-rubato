@@ -60,7 +60,10 @@ bash tests/smoke.sh --benchmark 30
   with fictional data and exercises 500 open/close calls in small batches.
   The dual scenario uses logical scale 1.5 and 1.0 and checks panel handoff.
   The art scenario generates a local PNG in a temporary home, checks the
-  sanitized thumbnail and dynamic accent, then disables artwork.
+  sanitized thumbnail and dynamic accent, then disables artwork and deletes
+  cached files. Use wide for 16:9 artwork or rounded for an OpenGL mask
+  check with Mesa software rendering. The standard Qt software renderer
+  displays the image without a mask.
   Other screenshot arguments include native, minimal, settings, privacy,
   interruption and mixer. Missing Hyprland and desktop portal messages are
   expected in isolation. QML warnings and errors fail the run.

@@ -85,15 +85,19 @@ if [[ ${1:-} == --panel || ${1:-} == --host ]]; then
     dual)
       export WLR_HEADLESS_OUTPUTS=2
       printf 'output HEADLESS-1 scale 1.5\noutput HEADLESS-2 mode 1920x1080\n' >> "$work/sway.conf" ;;
-    art)
+    art|wide|rounded)
       export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
       mkdir -p "$HOME/Music" "$XDG_CONFIG_HOME"
-      /usr/bin/python3 -I - "$HOME/Music/album.png" <<'ART'
+      if [[ $3 == rounded ]]; then
+        unset QT_QUICK_BACKEND
+        export QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1
+      fi
+      /usr/bin/python3 -I - "$HOME/Music/album.png" "$3" <<'ART'
 import gi
 import sys
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
-cover = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 640, 640)
+cover = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 640, 360 if sys.argv[2] == "wide" else 640)
 cover.fill(0xffc245ff)
 cover.savev(sys.argv[1], "png", [], [])
 ART
@@ -108,7 +112,7 @@ ART
   export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland RUBATO_PANEL=1
   export RUBATO_PAGE=${3:-}
   if [[ -n ${RUBATO_CAPTURE:-} ]]; then
-    (sleep 1.6; grim "$RUBATO_CAPTURE") &
+    (sleep 2; grim "$RUBATO_CAPTURE") &
   fi
 fi
 timeout -k 1 "$limit" "${runner[@]}" qs -p "$work/config" --no-color 2>&1 | tee "$work/log"

@@ -15,6 +15,7 @@ FocusScope {
   readonly property var player: row?.player ?? null
   readonly property bool dynamic: service?.prefs.appearance.colorMode === "dynamic" && !!service?.artwork.image
   readonly property alias visuals: tokens
+  readonly property alias header: trackHeader
   readonly property alias seek: progress
   readonly property alias settingsPage: preferences.item
   property bool choosing: false
@@ -137,6 +138,11 @@ FocusScope {
       spacing: tokens.gap
 
       TrackHeader {
+        id: trackHeader
+        onCoverClicked: {
+          root.configuring = true
+          if (root.settingsPage) root.settingsPage.page = "appearance"
+        }
         width: parent.width
         tokens: root.visuals
         row: root.row

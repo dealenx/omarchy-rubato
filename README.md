@@ -39,13 +39,14 @@ is required.
 | Gesture | Result |
 |---|---|
 | Left click the label | Play or pause |
-| Right click the label or left click the cover | Open or close the panel |
+| Right click the label or left click the bar cover | Open or close the panel |
 | Middle click | Next track |
 | Scroll the label | Previous or next track |
 | Select a source | Change the control target without changing playback |
 | Pin | Keep the selected live player until unpinned or disconnected |
 | Drag the timeline | Preview locally and seek on release |
 | Click the output label | Open the per-stream mixer |
+| Click the cover in the player | Open Appearance and check cover permissions |
 | Gear | Open settings |
 
 The bar collapses when no eligible player is available. Its layout adapts
@@ -54,7 +55,9 @@ layout** to tune a busy screen separately. Vertical bars use an icon.
 Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
 Spotify** to allow Spotify CDN covers and safe local files. Local restricts
 artwork to owned images under Music or Pictures. HTTPS also allows other
-public HTTPS hosts. The panel shows cover status and offers retry on failure. The panel shows only actions the player reports it supports.
+public HTTPS hosts. Appearance shows cover status and offers retry on failure.
+Spotify images can be reused for seven days. Turn artwork off to access
+**Delete cached covers**. The panel shows only supported playback actions.
 The application button uses the player's own Raise action.
 
 Use Tab and Shift+Tab to navigate, Enter to activate, P to pin, M for the

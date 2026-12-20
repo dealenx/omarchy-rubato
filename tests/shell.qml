@@ -62,7 +62,13 @@ ShellRoot {
     interval: 1400
     onTriggered: {
       root.check(root.first.opened && root.first.panel.loadedContent, "mapped popup")
-      if (Quickshell.env("RUBATO_PAGE") === "art") {
+      const page = Quickshell.env("RUBATO_PAGE")
+      if (["art", "wide", "rounded"].includes(page)) {
+        const header = root.first.panel.loadedContent.header
+        root.check(header.coverItem.ready, "thumbnail decoded")
+        root.check(header.landscape === (page === "wide"), "thumbnail shape")
+        if (page === "wide") root.check(Math.abs(header.coverItem.width / header.coverItem.height - 16/9) < 0.03, "landscape ratio")
+        if (page === "rounded") root.check(header.coverItem.rounded, "rounded GPU cover")
         const art = root.service.artwork
         root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
         root.check(art.accent.r > 0.9 && art.accent.g > 0.6 && art.accent.b < 0.4, "dynamic accent")
@@ -178,7 +184,7 @@ ShellRoot {
           Qt.callLater(function() {
             root.service.history.enqueue("append", {add:{app:"fixture", at: Math.floor(Date.now()/1000), title:"Track", artist:"Artist"}})
           })
-          if (page === "art") {
+          if (["art", "wide", "rounded"].includes(page)) {
             root.service.update("appearance", "colorMode", "dynamic")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
           } else if (page === "mixer") view.mixing = true
@@ -317,8 +323,8 @@ ShellRoot {
     check(fixture.shuffle && fixture.loopState === 2, "shuffle and repeat")
     fixture.canSeek = false
     check(!service.dispatch(service.current, "seek", 22), "capability")
-    panel.configuring = true
-    check(!!panel.settingsPage, "settings loaded")
+    panel.header.coverClicked()
+    check(panel.settingsPage?.page === "appearance", "cover opens appearance")
     for (const page of ["appearance", "bar", "playback", "priority", "interruption", "audio", "privacy", "advanced"]) panel.settingsPage.page = page
     const settings = panel.settingsPage
     settings.page = "appearance"
