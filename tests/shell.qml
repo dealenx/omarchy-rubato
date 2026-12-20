@@ -68,6 +68,7 @@ ShellRoot {
         root.check(art.accent.r > 0.9 && art.accent.g > 0.6 && art.accent.b < 0.4, "dynamic accent")
         root.service.update("appearance","artworkPolicy","off")
         root.check(!art.image && !art.url, "clear artwork")
+        art.clearCache()
       }
       root.first.panel.loadedContent.configuring = false
       root.first.panel.loadedContent.mixing = false
@@ -95,6 +96,8 @@ ShellRoot {
         root.second.close()
       }
       root.check(!root.service.history.failed && root.service.history.rows.length === 1, "private history write")
+      if (Quickshell.env("RUBATO_PAGE") === "art")
+        root.check(root.service.artwork.cacheStatus === "coversCleared", "private cover deletion")
       root.check(root.service.widgets.length === 2, "widget registration count")
       root.first.close()
       root.check(!root.first.panel.loadedContent.seek.sampling, "stopped progress")

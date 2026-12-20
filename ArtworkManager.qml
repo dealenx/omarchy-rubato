@@ -23,6 +23,14 @@ Item {
   readonly property string requestKey: url ? policy + "|" + url : ""
   property string image: ""
   property bool failed: false
+  property string cacheStatus: ""
+  function clearCache() {
+    if (policy !== "off" || worker.request) return
+    cacheStatus = "clearingCovers"
+    worker.start({operation: "clearCovers"})
+  }
+  readonly property bool busy: !!worker.request
+  onPolicyChanged: cacheStatus = ""
   property int generation: 0
   onRequestKeyChanged: refresh()
   function refresh() {
@@ -45,8 +53,12 @@ Item {
   PrivateJob {
     id: worker
     onFinishedRequest: (input, result) => {
+      if (input?.operation === "clearCovers") {
+        root.cacheStatus = result === true ? "coversCleared" : "storageError"
+        return
+      }
       if (input?.generation !== root.generation || input.url !== root.url) return
-      if (typeof result === "string" && /^file:\/\/\/.*\/[a-f0-9]{64}\.png$/.test(result))
+      if (typeof result === "string" && /^file:\/\/\/.*\/[a-f0-9]{64}-[a-f0-9]{64}\.png$/.test(result))
         root.image = result
       else root.failed = true
     }

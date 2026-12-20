@@ -76,6 +76,46 @@ class PrivateTest(unittest.TestCase):
             response.read.return_value = b"fixture"
             self.assertEqual(io.download(allowed, spotify_only=True), b"fixture")
 
+    def test_cover_cache(self):
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 240, 240)
+        image.fill(0x1475cdff)
+        jpeg = image.save_to_bufferv("jpeg", [], [])[1]
+        url = "https://i.scdn.co/image/" + "a" * 40
+        request = {"url": url, "remote": "spotify"}
+        with patch.dict(os.environ, self.env), patch.object(io, "download", return_value=jpeg) as fetch:
+            uri = io.cover(request)
+            path = Path(uri.removeprefix("file://"))
+            self.assertNotIn("a" * 40, path.name)
+            with patch.object(io, "raster", side_effect=AssertionError("duplicate decode")):
+                self.assertEqual(io.cover(request), uri)
+            fetch.assert_called_once_with(url, spotify_only=True)
+            with self.assertRaises(ValueError):
+                io.cover(dict(request, remote="off"))
+            path.write_bytes(b"invalid")
+            self.assertEqual(io.cover(request), uri)
+            os.utime(path, (1, 1))
+            self.assertEqual(io.cover(request), uri)
+            self.assertEqual(fetch.call_count, 3)
+            path.unlink()
+            other = self.home / "untouched"
+            other.write_bytes(b"private")
+            path.symlink_to(other)
+            self.assertEqual(io.cover(request), uri)
+            self.assertFalse(path.is_symlink())
+            self.assertEqual(other.read_bytes(), b"private")
+            for i in range(53):
+                (path.parent / (f"{i:064x}.png")).write_bytes(b"old")
+            io.cover(dict(request, url="https://example.org/one", remote="https"))
+            self.assertEqual(len(io.thumbnails(path.parent)), 48)
+            marker = path.parent / "keep.txt"
+            marker.touch()
+            self.assertTrue(self.run_helper(operation="clearCovers"))
+            self.assertTrue(marker.exists())
+            self.assertFalse(io.thumbnails(path.parent))
+
     def test_paths(self):
         path = self.home / "Music" / "image.png"
         path.write_text("<svg/>")

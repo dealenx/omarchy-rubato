@@ -44,8 +44,14 @@ updated. Only sanitized files enter the shell's image and palette components.
 
 The private cache lives at `$XDG_CACHE_HOME/omarchy-rubato/`, normally
 `~/.cache/omarchy-rubato/`. The target limits are 48 covers and 32 MiB.
-Covers can reveal listening activity even when history is off. Turn artwork
-off and remove that cache directory to erase saved covers.
+Valid thumbnails can be reused for seven days from creation. This is a
+freshness limit, not an automatic deletion schedule. File names contain a
+digest of the input bytes or Spotify image URL and a digest of the output.
+A known Spotify ID can be matched to its cache entry. Other remote images
+are requested again before checking for identical content. No raw URL or
+title is saved in an index. Covers can reveal listening activity even when
+history is off. Choose **Appearance → Artwork → Off → Delete cached covers**
+to erase Rubato's thumbnails, including those from previous releases.
 
 ## History
 

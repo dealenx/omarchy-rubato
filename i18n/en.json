@@ -20,6 +20,7 @@
   "clear": "Clear all history", "deleteApp": "Delete this app’s history", "confirm": "Confirm deletion",
   "spotify": "Spotify", "https": "HTTPS", "retry": "Retry cover",
   "spotifyWarning": "Allow local covers and Spotify images from i.scdn.co? Spotify receives your IP address and the cover ID. No account or browser cookies are used.",
+  "clearCovers": "Delete cached covers", "clearingCovers": "Deleting covers…", "coversCleared": "Cached covers deleted",
   "coverOff": "Covers are off. Dynamic colors use the theme until a cover is available.",
   "coverFailed": "Cover unavailable. Check the network, image format or local file location.",
   "coverMissing": "The player hasn’t supplied a cover.",

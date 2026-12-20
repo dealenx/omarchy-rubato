@@ -48,6 +48,7 @@ Column {
       case "browserWarning": write("interruption", "browserTrigger", "sustained"); break
       case "historyWarning": failed = !service.setHistory("record"); break
       case "localWarning": write("privacy", "historyScope", "local"); break
+      case "clearCovers": service.artwork.clearCache(); break
       case "clear": service.history.clear(""); break
       case "deleteApp": if (deleteTarget) service.history.clear(deleteTarget); break
     }
@@ -164,7 +165,7 @@ Column {
     visible: !!root.confirmation
     Note { text: root.confirmation ? root.t(["clear","deleteApp"].includes(root.confirmation) ? "confirm" : root.confirmation) : "" }
     Button { text: root.t("cancel"); onClicked: root.confirmation = "" }
-    Button { text: root.t(["clear","deleteApp"].includes(root.confirmation) ? "confirm" : "enable"); onClicked: root.confirm() }
+    Button { text: root.t(["clear","deleteApp","clearCovers"].includes(root.confirmation) ? "confirm" : "enable"); onClicked: root.confirm() }
   }
   Column {
     width: parent.width
@@ -209,6 +210,16 @@ Column {
         text: root.t("retry")
         visible: root.service.artwork.failed
         onClicked: root.service.artwork.refresh()
+      }
+      Button {
+        visible: root.service.artwork.policy === "off"
+        enabled: !root.prefs.future && !root.service.artwork.busy
+        text: root.t("clearCovers")
+        onClicked: root.confirmation = "clearCovers"
+      }
+      Note {
+        visible: root.service.artwork.policy === "off" && !!root.service.artwork.cacheStatus
+        text: root.service.artwork.cacheStatus ? root.t(root.service.artwork.cacheStatus) : ""
       }
       Choices { key: "colorMode"; values: ["theme", "dynamic"] }
     }

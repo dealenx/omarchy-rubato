@@ -18,6 +18,9 @@ import time
 from urllib.parse import unquote, urljoin, urlsplit
 
 MIB = 1024 * 1024
+SPOTIFY_COVER = re.compile(r"https://i\.scdn\.co/image/[0-9a-fA-F]{40}")
+CACHE_FILE = re.compile(r"(?:[a-f0-9]{64}-)?[a-f0-9]{64}\.png")
+CACHE_TTL = 7 * 86400
 
 
 def directory(kind):
@@ -129,7 +132,7 @@ def download(value, spotify_only=False):
     signal.alarm(5)
     for _ in range(4):
         # Check the complete destination again on each redirect.
-        if spotify_only and not re.fullmatch(r"https://i\.scdn\.co/image/[0-9a-fA-F]{40}", value):
+        if spotify_only and not SPOTIFY_COVER.fullmatch(value):
             raise ValueError()
         u = urlsplit(value)
         if (u.scheme != "https" or not u.hostname or u.port not in (None, 443)
@@ -220,24 +223,67 @@ def raster(data):
     return clean.save_to_bufferv("png", [], [])[1]
 
 
+def thumbnails(folder):
+    return [path for path in folder.iterdir() if CACHE_FILE.fullmatch(path.name)]
+
+
+def clear_covers():
+    for path in thumbnails(directory("CACHE")):
+        path.unlink(missing_ok=True)
+    return True
+
+
+def cached_cover(folder, key):
+    # The source key locates a candidate. Check the sanitized bytes independently.
+    for path in thumbnails(folder):
+        if not path.name.startswith(key + "-"):
+            continue
+        try:
+            age = time.time() - path.lstat().st_mtime
+            if not 0 <= age < CACHE_TTL:
+                continue
+            png = read_regular(path, 2 * MIB)
+            if hashlib.sha256(png).hexdigest() != path.stem.split("-")[1]:
+                continue
+            if image_format(png) == "png" and max(struct.unpack_from(">II", png, 16)) <= 512:
+                return path.as_uri()
+        except (ValueError, OSError, struct.error):
+            continue
+    return None
+
+
 def cover(request):
     value = request["url"]
     if not isinstance(value, str) or len(value) > 4096 or any(ord(c) < 32 for c in value):
         raise ValueError()
     u = urlsplit(value)
+    remote = request.get("remote")
+    data = None
     if u.scheme == "file":
         data = local(u)
-    elif u.scheme == "https" and request.get("remote") in ("spotify", "https"):
-        data = download(value, spotify_only=request["remote"] == "spotify")
+    elif u.scheme == "https" and remote in ("spotify", "https"):
+        # Only Spotify's fixed-format image IDs can bypass a new request.
+        # Other URLs may be mutable or contain private, expiring parameters.
+        if not SPOTIFY_COVER.fullmatch(value):
+            if remote == "spotify":
+                raise ValueError()
+            data = download(value)
     else:
         raise ValueError()
-    png = raster(data)
     folder = directory("CACHE")
-    path = folder / (hashlib.sha256(png).hexdigest() + ".png")
+    source = b"bytes:" + data if data is not None else b"spotify:" + value.encode("ascii")
+    key = hashlib.sha256(source).hexdigest()
+    hit = cached_cover(folder, key)
+    if hit:
+        return hit
+    if data is None:
+        data = download(value, spotify_only=True)
+    png = raster(data)
+    path = folder / (key + "-" + hashlib.sha256(png).hexdigest() + ".png")
     atomic(path, png)
-    files = [f for f in folder.iterdir() if re.fullmatch("[0-9a-f]{64}\\.png", f.name)]
     used = 0
-    for i, f in enumerate(sorted(files, key=lambda f: f.lstat().st_mtime_ns, reverse=True)):
+    files = sorted(thumbnails(folder), key=lambda f: (f == path, f.lstat().st_mtime_ns), reverse=True)
+    for i, f in enumerate(files):
         used += f.lstat().st_size
         if i >= 48 or used > 32 * MIB:
             f.unlink(missing_ok=True)
@@ -252,7 +298,12 @@ if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_FSIZE, (3 * MIB, 3 * MIB))
     try:
         request = json.loads(sys.stdin.buffer.read(65536))
-        result = cover(request) if request["operation"] == "cover" else history(request)
+        if request["operation"] == "cover":
+            result = cover(request)
+        elif request["operation"] == "clearCovers":
+            result = clear_covers()
+        else:
+            result = history(request)
         print(json.dumps(result, ensure_ascii=False))
     except Exception:
         sys.exit(1)
