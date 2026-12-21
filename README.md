@@ -40,19 +40,21 @@ is required.
 |---|---|
 | Left click the label | Play or pause |
 | Right click the label or left click the bar cover | Open or close the panel |
-| Middle click | Next track |
-| Scroll the label | Previous or next track |
+| Middle click | Mute the selected player, or next track when configured |
+| Scroll the bar | Track navigation, player volume or off |
 | Select a source | Change the control target without changing playback |
 | Pin | Keep the selected live player until unpinned or disconnected |
 | Drag the timeline | Preview locally and seek on release |
-| Click the output label | Open the per-stream mixer |
+| Click Mixer | Open the per-stream mixer |
 | Click the cover in the player | Open Appearance and check cover permissions |
-| Gear | Open settings |
+| Swipe artwork sideways | Previous or next, when enabled |
+| Click the right timestamp | Toggle remaining time and duration |
+| Click … | Open Settings and access More settings |
 
 The bar collapses when no eligible player is available. Its layout adapts
 to logical screen width and the configured cap. Use **Bar → Use this display’s
 layout** to tune a busy screen separately. Vertical bars use an icon.
-Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
+Under **… → More settings**, Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
 Spotify** to allow Spotify CDN covers and safe local files. Local restricts
 artwork to owned images under Music or Pictures and private Chrome or
 Chromium PNGs shared through MPRIS. YouTube covers work when the browser
@@ -60,14 +62,34 @@ provides a supported image. HTTPS also allows other
 public HTTPS hosts. Appearance shows cover status and offers retry on failure.
 Spotify images can be reused for seven days. Turn artwork off to access
 **Delete cached covers**. The panel shows only supported playback actions.
-The application button uses the player's own Raise action.
+Show application in More settings uses the player's own Raise action.
 
-Use Tab and Shift+Tab to navigate, Enter to activate, P to pin, M for the
-mixer and Escape to go back. Space activates the focused control or toggles
-playback on the playback page. Focus the timeline for Left/Right seek and
-Home/End. Press S to open the player list, then use the arrow keys and Enter
-to switch the control target. Playback continues unchanged. Unpin with P
-first if the current player is pinned.
+**Look** changes artwork colors, light/dark appearance, compact mode, the
+mixer shortcut and motion. The theme switch affects Rubato only. Choose
+System in Appearance to follow Omarchy. **Controls** changes automatic
+selection, timing, wheel behavior and artwork swipe. **More settings → Bar**
+retains the previous left/right click choices. Set Left click to Open media
+panel to use the prototype's title gesture. The default remains play/pause.
+
+With the panel focused, press ? for help. Tab and Shift+Tab move focus.
+Space activates a focused button. K toggles playback. Left/right seek,
+Shift+left/right change tracks, and Home/End jump on the timeline. Up/down
+and M use the player's MPRIS volume if available. They never change the
+system output. Shift+M opens Mixer, P pins, S opens Players, B closes
+the focused panel, and Escape backs out. Use the bar or IPC to reopen.
+
+Select a player with its row or number key. Use the separate transport
+button to control just that row. Unpin before switching. Hand off or
+Shift+1/2 explicitly requests playback on a destination and pauses the
+previous player only after the same destination reports playing. This
+manual action works independently of automatic interruption settings and
+does not grant permission to resume. Rubato waits up to two seconds for each
+acknowledgement. If a start or pause remains unconfirmed, check both players
+in the Players drawer. Rubato never retries a pause automatically.
+
+Mixer sliders change the stored stream volume even when muted. Only the mute
+button changes the mute flag. Player volume shortcuts stop increasing at 100%.
+If the player is already above 100%, volume-down decreases it by five points.
 
 ## Shortcuts and IPC
 

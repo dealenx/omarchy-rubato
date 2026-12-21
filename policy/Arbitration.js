@@ -10,7 +10,7 @@ function compare(a, b, state) {
 }
 
 // One pass per event. A deadline schedules a single reconsideration, never polling.
-function decide(previous, rows, now, intent, protection) {
+function decide(previous, rows, now, intent, protection, follow) {
   const s = Object.assign({}, previous, {since: {}, interactions: {}, due: 0})
   function wake(at) {
     if (at > now && (!s.due || at < s.due)) s.due = at
@@ -36,6 +36,7 @@ function decide(previous, rows, now, intent, protection) {
     s.selected = s.pinned
     return s
   }
+  if (current && follow === false && intent?.kind !== "auto") return s
   if (current && s.until > now) {
     wake(s.until)
     return s

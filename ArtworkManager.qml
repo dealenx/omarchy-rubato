@@ -9,9 +9,11 @@ Item {
   readonly property var prefs: service.prefs
   readonly property string policy: prefs.appearance.artworkPolicy === "local-safe" && prefs.privacy.remoteArtwork
     ? "https" : prefs.appearance.artworkPolicy
+  readonly property bool paletteNeeded: prefs.appearance.colorMode === "dynamic" || prefs.appearance.artworkAccent
+  readonly property bool thumbnailNeeded: service.widgets.some(w => w?.visible && (w.opened || w.coverItem?.visible))
   readonly property string candidate: {
-    if (service.locked || policy === "off" || !service.widgets.some(w =>
-        w?.visible && (w.opened || w.full || w.mode === "artwork"))) return ""
+    if (service.locked || policy === "off") return ""
+    if (!thumbnailNeeded && !(paletteNeeded && service.widgets.some(w => w?.visible))) return ""
     const value = String(service.current?.player?.trackArtUrl || "")
     return value.length <= 4096 ? value : ""
   }
@@ -107,17 +109,31 @@ Item {
       root.acceptResult(result)
     }
   }
+  // In a narrow bar there may be an accent consumer but no tile to
+  // acknowledge decoding. Only validate the sanitized local thumbnail.
+  Image {
+    visible: false
+    source: !root.thumbnailNeeded && root.paletteNeeded ? root.image : ""
+    sourceSize: Qt.size(32,32)
+    asynchronous: true
+    onStatusChanged: {
+      if (status !== Image.Ready && status !== Image.Error) return
+      const ticket = root.generation, path = String(source), ok = status === Image.Ready
+      Qt.callLater(() => root.reportDecode(ticket,path,ok))
+    }
+  }
   ColorQuantizer {
     id: quantizer
-    source: root.prefs.appearance.colorMode === "dynamic" || root.prefs.appearance.artworkAccent ? root.image : ""
+    source: root.paletteNeeded ? root.image : ""
     depth: 2
     rescaleSize: 64
   }
-  readonly property color accent: {
+  readonly property color accent: accentFor(Commons.Color.popups.background, Commons.Color.accent)
+  function accentFor(background, fallback) {
     if (image && (prefs.appearance.colorMode === "dynamic" || prefs.appearance.artworkAccent)) {
-      const pick = CoverColors.accent(quantizer.colors, Commons.Color.popups.background)
+      const pick = CoverColors.accent(quantizer.colors, background)
       if (pick) return Qt.rgba(pick.r, pick.g, pick.b, 1)
     }
-    return Commons.Color.accent
+    return fallback
   }
 }

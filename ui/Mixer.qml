@@ -2,64 +2,96 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
-import qs.Commons as Commons
-import qs.Ui as Ui
 
 Column {
   id: mixer
   required property var audio
+  required property Tokens theme
   required property var strings
   width: parent.width
-  spacing: Style.space(8)
-  Label {
+  RowLayout {
     width: parent.width
-    text: mixer.audio?.output || mixer.strings.t("noOutput")
-    font.bold: true
+    height: Style.space(30)
+    Glyph { name: "head"; ink: mixer.theme.fg; Layout.preferredWidth: Style.space(18); Layout.preferredHeight: Style.space(18) }
+    Label {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      horizontalAlignment: Text.AlignRight
+      font.family: mixer.theme.family
+      font.pixelSize: Style.space(13)
+      color: mixer.theme.fg
+      text: mixer.audio?.output || mixer.strings.t("noOutput")
+    }
   }
   Label {
     width: parent.width
     visible: !streams.count
+    color: mixer.theme.dim
     text: mixer.strings.t("noStreams")
   }
   ListView {
     id: streams
     width: parent.width
-    height: Math.min(4, count) * Style.space(68)
+    height: Math.min(5,count)*Style.space(42)
     clip: true
     model: mixer.audio?.streams ?? []
-    delegate: Column {
+    delegate: RowLayout {
       id: item
       required property var modelData
       readonly property var control: modelData.node?.audio
-      height: Style.space(68)
+      readonly property string suffix: modelData.duplicate ? "#"+modelData.number : ""
+      readonly property string title: modelData.label + (suffix ? " "+suffix : "")
+      height: Style.space(42)
       width: streams.width
-      RowLayout {
-        width: parent.width
-        Ui.Button {
-          iconText: item.control?.muted ? "󰖁" : "󰕾"
-          tooltipText: mixer.strings.t(item.control?.muted ? "unmute" : "mute")
-          focusable: true
-          Accessible.name: tooltipText
-          onClicked: mixer.audio.change(item.modelData, 0, true)
+      spacing: Style.space(mixer.theme.nativeStyle ? 4 : 6)
+      ActionButton {
+        theme: mixer.theme
+        icon: item.control?.muted ? "silent" : "sound"
+        hint: mixer.strings.t(item.control?.muted ? "unmute" : "mute")+" "+item.title
+        pad: Style.space(3)
+        property var captured
+        onPressed: captured=item.modelData
+        onClicked: mixer.audio.change(captured,0,true)
+      }
+      Item {
+        Layout.preferredWidth: Style.space(mixer.theme.nativeStyle ? 60 : 66)
+        Layout.fillHeight: true
+        Label {
+          anchors.left: parent.left
+          anchors.right: ordinal.left
+          anchors.rightMargin: ordinal.visible ? Style.space(2) : 0
+          anchors.verticalCenter: parent.verticalCenter
+          font.family: mixer.theme.family
+          color: mixer.theme.fg
+          text: item.modelData.label
         }
         Label {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          text: item.modelData.label + " · " + item.modelData.id
-          font.bold: mixer.audio.association(item.modelData) !== null
+          id: ordinal
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!item.suffix
+          color: mixer.theme.fg
+          text: item.suffix
         }
-        Label { text: Math.round((item.control?.volume ?? 0) * 100) + "%" }
       }
-      Ui.PanelSlider {
-        width: parent.width
-        activeFocusOnTab: true
-        Accessible.name: item.modelData.label
+      Rail {
+        theme: mixer.theme
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Accessible.name: item.title
         value: item.control?.volume ?? 0
-        fillColor: activeFocus ? Commons.Color.accent : Commons.Color.popups.text
-        trackColor: Qt.alpha(Commons.Color.popups.text, 0.2)
-        onMoved: v => mixer.audio.change(item.modelData, v, false)
-        Keys.onLeftPressed: mixer.audio.change(item.modelData, value - 0.05, false)
-        Keys.onRightPressed: mixer.audio.change(item.modelData, value + 0.05, false)
+        continuous: true
+        property var captured
+        onStarted: captured = item.modelData
+        onMoved: next => mixer.audio.change(captured,next,false)
+        onCommitted: next => mixer.audio.change(captured,next,false)
+      }
+      Label {
+        Layout.preferredWidth: Style.space(36)
+        horizontalAlignment: Text.AlignRight
+        color: mixer.theme.fg
+        font.family: mixer.theme.family
+        text: Math.round((item.control?.volume ?? 0)*100)+"%"
       }
     }
   }

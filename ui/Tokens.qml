@@ -1,15 +1,37 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "Palette.js" as Palette
 
 QtObject {
-  property string preset: "fusion"
-  property color accent: Commons.Color.accent
+  id: t
+  property var service: null
+  readonly property var appearance: service?.prefs.appearance
+  property string preset: appearance?.preset ?? "fusion"
   readonly property bool nativeStyle: preset === "native"
   readonly property bool minimal: preset === "minimal"
-  readonly property int gap: Style.space(nativeStyle ? 8 : minimal ? 14 : 12)
-  readonly property int cover: Style.space(nativeStyle ? 64 : minimal ? 156 : 96)
-  readonly property int radius: nativeStyle ? Style.cornerRadius : Style.space(minimal ? 14 : 10)
-  readonly property int button: Style.space(nativeStyle ? 32 : minimal ? 46 : 42)
-  readonly property int width: Style.space(nativeStyle ? 312 : minimal ? 332 : 386)
+  readonly property bool fusion: preset === "fusion"
+  readonly property bool motion: appearance?.motion !== false && !Style.reduceMotion
+  readonly property int duration: motion ? Style.duration(260) : 0
+  readonly property int feedback: motion ? Style.duration(140) : 0
+  readonly property string family: nativeStyle ? Style.font.family : "sans-serif"
+  readonly property int cover: Style.space(nativeStyle ? 54 : minimal ? 154 : 92)
+  readonly property int radius: Style.space(nativeStyle ? 0 : minimal ? 22 : 18)
+  readonly property int button: Style.space(nativeStyle ? 34 : 44)
+  readonly property int width: Style.space(nativeStyle ? 318 : minimal ? 326 : 386)
+  readonly property int inset: Style.space(nativeStyle ? 13 : minimal ? 23 : 20)
+  readonly property int vertical: Style.space(nativeStyle ? 13 : minimal ? 19 : 20)
+  readonly property bool systemLight: Palette.luminance(Commons.Color.popups.background) > 0.45
+  readonly property bool light: appearance?.themeMode === "light" || (appearance?.themeMode !== "dark" && systemLight)
+  readonly property bool custom: light !== systemLight
+  readonly property color bg: !custom ? Commons.Color.popups.background : light ? "#f7f8fc" : "#14251f"
+  readonly property color fg: !custom ? Commons.Color.popups.text : light ? "#292f49" : "#e5f4ee"
+  readonly property color dim: Qt.tint(bg, Qt.alpha(fg, light ? 0.78 : 0.72))
+  readonly property color line: light ? "#22112244" : "#22ffffff"
+  readonly property color soft: light ? "#0c122244" : "#0effffff"
+  readonly property color theme: !custom ? Commons.Color.accent : light ? "#2459bc" : "#94d7bc"
+  readonly property bool dynamic: appearance?.colorMode === "dynamic" && !!service?.artwork.decoded
+  property color accent: service?.artwork.decoded && (dynamic || appearance?.artworkAccent)
+    ? service.artwork.accentFor(bg, theme) : theme
+  Behavior on accent { ColorAnimation { duration: t.duration } }
 }

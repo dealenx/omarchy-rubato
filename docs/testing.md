@@ -15,11 +15,16 @@ bash tests/smoke.sh --mpris
 bash tests/smoke.sh --focus
 bash tests/smoke.sh --history
 bash tests/smoke.sh --audio
+bash tests/smoke.sh --disk
+bash tests/smoke.sh --panel "" regression
+bash tests/smoke.sh --panel "" hotplug
+bash tests/smoke.sh --panel "" profile
 bash tests/smoke.sh --host /tmp/rubato-host.png
 bash tests/smoke.sh --panel /tmp/rubato.png preview
 bash tests/smoke.sh --panel /tmp/rubato-cover.png art
 bash tests/smoke.sh --panel /tmp/rubato-dual.png dual
 bash tests/smoke.sh --panel /tmp/rubato-players.png players-small
+bash tests/smoke.sh --panel /tmp/rubato-gestures.png gestures
 bash tests/smoke.sh --live
 bash tests/smoke.sh --benchmark 30
 ```
@@ -34,6 +39,10 @@ bash tests/smoke.sh --benchmark 30
   `omarchy plugin validate .`.
 - The default smoke test checks the shared service, two widget instances,
   playback, scrubber, settings pages, vertical layout and cleanup.
+- The gestures scenario uses QtTest input on a private Sway surface for
+  swipe, position updates during a drag, replacement during seek, wheel,
+  middle click, keyboard focus, help and Escape. The default test also
+  re-creates the service with serialized in-memory settings.
 - The MPRIS fixture uses dbus-python and GLib on an isolated session bus.
   It verifies target selection, pinning, a single toggle and a seek to
   30 seconds at the protocol boundary.
@@ -50,6 +59,17 @@ bash tests/smoke.sh --benchmark 30
   nodes. Two playback streams have identical labels. Only the selected node
   may change volume and mute. The other playback stream and the capture
   stream must retain their original properties.
+  It also checks unmute at external zero and 70%, muted edits, rapid toggles
+  and stale writes after replacing a fourth disposable node.
+- Disk mode runs two separate Quickshell processes against a temporary
+  FileView-backed settings facade. The installed host's disk writer still
+  requires a separate desktop check.
+- Regression mode uses a private sink, three fictional players, QtTest events
+  and delayed state changes to check playback ownership, both transfer
+  acknowledgements, modifier handling, focus and stale gesture cancellation.
+- Hotplug requires swaymsg and /usr/bin/wtype. The latter provides a keyboard
+  seat without sending keys. The test disables and re-enables one output on
+  the temporary compositor's private IPC socket and rebuilds its bar fixture.
 - Host mode runs installed plugins/bar/Bar.qml, services/BarWidgetRegistry.qml
   and services/PluginShellApi.qml in headless Sway with a temporary home.
   It checks clock stability with a fixed center fixture, popup loading on
@@ -90,7 +110,16 @@ in the offscreen panel and both bar widgets. It sends no playback commands.
 
 ## Performance
 
-The benchmark uses an offscreen shell, a private session bus and a private
+The profile scenario takes about four minutes and uses two headless Sway
+outputs with the software Qt renderer. It records shell CPU ticks, elapsed
+seconds, RSS and PSS in KiB. The stages include a minute without players,
+closed and open playback, local cover changes, 100 complete panel cycles,
+60 rapid toggles and recovery. Each complete cycle waits 400 ms per edge
+and checks the actual reveal endpoint and unmapped window. The faster
+500-call smoke scenario checks reentrancy only. Neither measures physical
+GPU frame times or helper process memory.
+
+The shorter --benchmark probe uses an offscreen shell, a private session bus and a private
 PipeWire server. Run alone. It compares a host using native shell modules
 with that host plus the plugin and two widgets. It reads CPU ticks from
 /proc and proportional memory from smaps_rollup. A single 30-second sample

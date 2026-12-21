@@ -30,7 +30,10 @@ Item {
   }
   PwObjectTracker { objects: root.sink ? [root.sink] : [] }
   PwObjectTracker { objects: root.candidates }
-  readonly property var streams: candidates.filter(n => n?.ready).map(n => {
+  property var numberedStreams: []
+  readonly property var streams: numberedStreams
+  onRowsChanged: numberedStreams = Matching.numbered(rows, numberedStreams)
+  readonly property var rows: candidates.filter(n => n?.ready).map(n => {
     const props = n.properties
     return {
       node: n, serial: props["object.serial"], id: n.id,
@@ -41,7 +44,7 @@ Item {
 
   function change(stream, value, mute) {
     const n = stream?.node
-    if (!mixerOpen || !n?.ready || !streams.some(s => Matching.sameStream(s, stream))) return
+    if (!mixerOpen || !n?.ready || !n.audio || !streams.some(s => Matching.sameStream(s, stream))) return
     if (mute) n.audio.muted = !n.audio.muted
     else if (Number.isFinite(value)) n.audio.volume = Math.max(0, Math.min(1, value))
   }

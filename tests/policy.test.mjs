@@ -173,3 +173,79 @@ test("explicit handoff overrides priority even while an automatic proposal is pe
   step(20,[a,b,high],"",{kind:"handoff",id:2})
   step(620,[a,b,high],"pause1,pause3")
 })
+
+test("explicit pair transfer waits for the same destination, never a replacement", () => {
+  const h = load("policy/Handoff")
+  const job = h.begin(a, pause(b), 10, "headphones", 0)
+  const status = (rows, time=100, route="headphones", selected=1, pinned=0) =>
+    h.check(job, rows, time, route, selected, pinned)
+  assert.equal(status([a,pause(b),c]),"wait")
+  assert.equal(status([a,b,c]),"pause")
+  for (const rows of [[a,c],[b],[pause(a),b],[a,{...b,track:2}],[{...a,canPause:false},b]])
+    assert.equal(status(rows),"cancel")
+  assert.equal(status([a,b],2010),"cancel")
+  assert.equal(status([a,b],50,"speakers"),"cancel")
+  assert.equal(status([a,b],50,"headphones",1,1),"cancel")
+  assert.equal(h.begin(a,{...pause(b),canPlay:false},10,"out",0),null)
+})
+
+test("manual follow and old settings survive reload", () => {
+  const raw = {bar:{primaryAction:"playPause",wheelAction:"none"},playback:{seekStepSeconds:17,follow:false}}
+  const prefs = settings.validate(JSON.parse(JSON.stringify(raw)))
+  assert.equal(prefs.bar.primaryAction,"playPause")
+  assert.equal(prefs.bar.wheelAction,"none")
+  assert.equal(prefs.playback.seekStepSeconds,17)
+  let s = arb.decide(arb.initial(),[a],0,null,0,false)
+  for (const t of [100,3000]) s = arb.decide(s,[pause(a),b],t,null,0,prefs.playback.follow)
+  assert.equal(s.selected,a.id)
+  assert.equal(arb.decide(s,[pause(a),b],4000,null,0,true).selected,b.id)
+})
+
+test("row override preserves another claim and suppresses the delayed start", () => {
+  const step = interrupted()
+  step(700,[pause(a),b,pause(c)],"",{kind:"row",id:3})
+  step(800,[pause(a),b,c])
+  step(1500,[pause(a),b,c])
+  step(1600,[pause(a),pause(b),pause(c)])
+  step(3200,[pause(a),pause(b),pause(c)],"play1")
+})
+
+test("handoff must observe the requested pause, retaining both identities", () => {
+  const h=load("policy/Handoff")
+  const job={...h.begin(a,pause(b),10,"out",0),pausing:true}
+  const check=(rows,time=100)=>h.check(job,rows,time,"out",1,0)
+  assert.equal(check([a,b]),"wait")
+  assert.equal(check([pause(a),b]),"complete")
+  assert.equal(check([a,b],2010),"cancel")
+  for (const rows of [[a,pause(b)], [a,c], [a,{...b,track:5}], [{...a,canPause:false},b]])
+    assert.equal(check(rows),"cancel")
+})
+
+test("duplicate stream numbers survive reorder, removal and ID reuse", () => {
+  const m=load("policy/StreamMatching")
+  const x={id:2,serial:10,node:{},label:"Long application"}
+  const y={...x,id:3,serial:11,node:{}}
+  const z={...x,serial:12,node:{}}
+  const old=m.numbered([x,y],[])
+  assert.ok(old.every(r=>r.duplicate))
+  const kept=m.numbered([y],old)
+  assert.equal(kept[0].duplicate,false)
+  const current=m.numbered([z,y],kept)
+  assert.equal(current[1].number,old[1].number)
+  assert.notEqual(current[0].number,current[1].number)
+  assert.ok(!m.sameStream(old[0],current[0]))
+})
+
+test("manual transfer isolates the pair and cannot mutate the prior ledger", () => {
+  const old=engine.initial()
+  old.claims={1:{track:10},2:{track:20},3:{track:30}}
+  old.pending={4:{victims:[{id:1},{id:2},{id:3}]}}
+  old.expectPlay={1:{},3:{expiry:1000}}
+  const next=engine.isolatePair(old,{from:1,to:2},0)
+  assert.deepEqual(Object.keys(next.claims),["3"])
+  assert.equal(next.pending[4].victims.length,1)
+  assert.equal(next.pending[4].victims[0].id,3)
+  assert.equal(old.pending[4].victims.length,3)
+  assert.equal(next.expectPlay[2].row,true)
+  assert.equal(next.expectPlay[3].expiry,1000)
+})

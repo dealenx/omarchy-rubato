@@ -7,6 +7,7 @@ import "policy/Arbitration.js" as Arbitration
 import "policy/Interruptions.js" as Interruptions
 import "settings/Settings.js" as Settings
 import "audio"
+import "policy/Handoff.js" as Handoff
 
 Item {
   id: root
@@ -131,13 +132,103 @@ Item {
     }
   }
   Timer { id: deadline; onTriggered: root.evaluate() }
+  onPrefsChanged: Qt.callLater(evaluate)
   onSessionsChanged: Qt.callLater(evaluate)
+  property var transfer: null
+  property string feedback: ""
+  Timer { id: notice; interval: 1800; onTriggered: root.feedback = "" }
+  function inform(key) { feedback = key; notice.restart() }
+  Timer { id: timeout; interval: 2000; onTriggered: root.cancelTransfer("transferTimeout") }
+  function cancelTransfer(reason) {
+    if (!transfer) return
+    timeout.stop()
+    const partial = transfer.pausing
+    ledger = Interruptions.isolatePair(ledger, transfer, Date.now())
+    transfer = null
+    inform(partial ? "transferPartial" : reason || "transferCanceled")
+    Qt.callLater(evaluate)
+  }
+  function captureTransfer(target) {
+    if (locked || transfer || !target?.player?.canControl || !current?.player?.canControl || !sessions.includes(target)) return null
+    return Handoff.begin(current,target,Date.now(),audio.route,selection.pinned)
+  }
+  function canTransfer(target) { return !!captureTransfer(target) }
+  function transferTo(target, captured = captureTransfer(target)) {
+    if (!captured || !canTransfer(target) || captured.to !== target.id ||
+        Handoff.check(captured,sessions,Date.now(),audio.route,current?.id,selection.pinned)==="cancel") return false
+    ledger = Interruptions.isolatePair(ledger, captured, Date.now())
+    selection = Object.assign({},selection,{selected:current.id})
+    feedback = ""
+    transfer = Handoff.begin(current,target,Date.now(),audio.route,selection.pinned)
+    timeout.restart()
+    if (!target.playing) target.player.play()
+    Qt.callLater(evaluate)
+    return true
+  }
+  function checkTransfer() {
+    const job = transfer
+    const now = Date.now()
+    const result = Handoff.check(job,sessions,now,audio.route,current?.id,selection.pinned)
+    const from = current?.player
+    const to = sessions.find(r=>r.id===job.to)?.player
+    if (result==="cancel" || locked || !from || !to || !players.includes(from) || !players.includes(to)
+        || from.uniqueId!==job.oldTrack || to.uniqueId!==job.newTrack || !from.canControl || !to.canControl) {
+      cancelTransfer(now >= job.deadline ? "transferTimeout" : "transferCanceled")
+      return
+    }
+    if (result==="wait") return
+    if (to.playbackState!==MprisPlaybackState.Playing) { cancelTransfer(); return }
+    if (result==="pause") {
+      if (!from.canPause || from.playbackState!==MprisPlaybackState.Playing) { cancelTransfer(); return }
+      transfer = Object.assign({},job,{pausing:true,deadline:now+2000})
+      timeout.restart()
+      from.pause()
+      Qt.callLater(evaluate)
+      return
+    }
+    if (from.playbackState!==MprisPlaybackState.Paused) { cancelTransfer(); return }
+    timeout.stop()
+    transfer = null
+    ledger = Object.assign({},ledger,{seen:Object.assign({},ledger.seen,{
+      [job.to]:{playing:true,track:job.newTrack}
+    })})
+    selection = Arbitration.decide(selection,sessions,now,{kind:"select",id:job.to},
+      prefs.playback.selectionProtectionSeconds*1000,prefs.playback.follow)
+    Qt.callLater(evaluate)
+  }
+  function toggleSession(row) {
+    if (locked || transfer || !sessions.includes(row) || !Model.allowed(row.player,"playPause")) return
+    evaluate(null,{kind:"row",id:row.id})
+    row.player.togglePlaying()
+  }
+  function adjustVolume(delta) {
+    const row = current
+    if (!row || locked) return
+    const p = row.player
+    if (!p?.canControl || !p.volumeSupported || !Number.isFinite(p.volume) || p.volume < 0) {
+      inform("noVolume")
+      return
+    }
+    const instance = instances.find(i => i.id === row.id)
+    if (!instance) return
+    if (!Number.isFinite(delta)) return
+    if (delta === 0) {
+      if (p.volume > 0) instance.lastVolume = p.volume
+      p.volume = p.volume > 0 ? 0 : instance.lastVolume || 0.5
+    } else if (delta < 0) p.volume = Math.max(0, p.volume + delta)
+    else if (p.volume < 1) p.volume = Math.min(1, p.volume + delta)
+  }
   function resetAutomation() {
+    cancelTransfer()
     armed = false
     ledger = Interruptions.initial()
     Qt.callLater(evaluate)
   }
   function evaluate(intent, manual) {
+    if (transfer) {
+      if (intent || manual || locked) cancelTransfer()
+      else { checkTransfer(); return }
+    }
     const now = Date.now()
     const rows = sessions
     const enabled = !locked && prefs.interruption.mode !== "disabled" && !!audio.route
@@ -146,7 +237,7 @@ Item {
     const next = Interruptions.advance(ledger, rows, now, prefs.interruption,
       enabled && armed ? audio.route : "", manual)
     ledger = next.state
-    selection = Arbitration.decide(selection, rows, now, intent, prefs.playback.selectionProtectionSeconds * 1000)
+    selection = Arbitration.decide(selection, rows, now, intent, prefs.playback.selectionProtectionSeconds * 1000, prefs.playback.follow)
     const due = Math.min(selection.due || Infinity, ledger.due || Infinity)
     deadline.stop()
     if (Number.isFinite(due)) {
@@ -181,7 +272,8 @@ Item {
     const p = row?.player
     if (locked || !p || row.id !== current?.id || p !== current.player || !players.includes(p)
         || p.uniqueId !== row.track) return false
-    if (action === "pause" && ledger.claims[row.id]) resetAutomation()
+    if (action === "pause" && ledger.claims[row.id])
+      evaluate(null,{kind:"override",id:row.id})
     if (!Model.allowed(p, action) || (action === "seek" && !Number.isFinite(seconds))
         || (action === "playPause" && row.playing !== current.playing)) return false
     const starting = action === "play" || (action === "playPause" && !row.playing)

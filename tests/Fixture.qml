@@ -10,6 +10,15 @@ QtObject {
   property int playbackState: 1
   property int uniqueId: 1
   property string trackAlbum: "Rubato"
+  property bool canPlay: true
+  property bool canPause: true
+  property bool volumeSupported: true
+  property real volume: 0.65
+  property bool refuse: false
+  property int playCalls: 0
+  property int pauseCalls: 0
+  function play() { playCalls++; if (!refuse) playbackState = 1 }
+  function pause() { pauseCalls++; if (!refuse) playbackState = 2 }
   property bool canControl: true
   property bool canTogglePlaying: true
   property bool canGoNext: true

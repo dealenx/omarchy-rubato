@@ -27,11 +27,15 @@ function advance(old, rows, now, config, route, manual) {
     const prior = old.seen[r.id]
     const expected = old.expectPlay[r.id]
     // A missed play acknowledgement makes further nested restoration unsafe.
-    if (expected && !expected.explicit && !r.playing && now >= expected.expiry)
+    if (expected && !expected.explicit && !expected.row && !r.playing && now >= expected.expiry)
       return {state: initial(), actions: []}
     const handoff = manual?.kind === "handoff" && manual.id === r.id
     const user = !handoff && manual?.id === r.id
-    if (user && manual.kind === "play") {
+    if (user && manual.kind === "row" && !r.playing) {
+      // A row play is independent, including a delayed acknowledgement.
+      s.expectPlay[r.id] = { expiry: now + 2000, row: true }
+      wake(now + 2000)
+    } else if (user && manual.kind === "play") {
       s.expectPlay[r.id] = { expiry: now + 1500, explicit: true }
       wake(now + 1500)
     } else if (!user && expected && !r.playing && expected.expiry > now) {
@@ -100,4 +104,22 @@ function advance(old, rows, now, config, route, manual) {
     } else s.claims = {}
   }
   return result
+}
+
+// Isolate a manual transfer without granting a resume claim or discarding
+// third-party ownership. A late destination start is not a new interruption.
+function isolatePair(old, job, now) {
+  const involved = id => Number(id) === job.from || Number(id) === job.to
+  const next = Object.assign({}, old, {claims:{}, pending:{}, expectPlay:{}})
+  for (const key of ["claims","expectPlay"]) {
+    for (const id of Object.keys(old[key])) if (!involved(id)) next[key][id] = old[key][id]
+  }
+  for (const id of Object.keys(old.pending)) {
+    if (involved(id)) continue
+    const entry = old.pending[id]
+    const victims = entry.victims.filter(v => !involved(v.id))
+    if (victims.length) next.pending[id] = Object.assign({},entry,{victims})
+  }
+  next.expectPlay[job.to] = {expiry:now+2000,row:true}
+  return next
 }
