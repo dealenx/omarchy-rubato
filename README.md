@@ -21,10 +21,18 @@ down one application without touching the others.
 
 ### Three styles
 
-![The Fusion, Native and Minimal styles side by side](docs/styles.png)
+![Fusion with an album cover, Fusion with a video banner, Native and Minimal](docs/styles.png)
 
-Fusion, Native and Minimal follow your Omarchy theme, or take their colors
-from the cover.
+All three use your Omarchy theme font and colors. Set **Colors** to Dynamic
+to take the accent and a soft glow from the cover instead.
+
+- **Fusion** is the default. Album covers sit beside the title, and wide
+  video thumbnails run across the top of the panel. Progress and volume are
+  segmented meters. You can choose one cover layout for everything.
+- **Native** is the compact one. It looks like the rest of Omarchy, with
+  corners that follow Hyprland's rounding.
+- **Minimal** has a large centered cover, a thin progress line and a faint
+  frame.
 
 ## Install
 
@@ -127,8 +135,8 @@ it by five percentage points at a time.
 
 Open **…** and pick a page. Changes apply immediately.
 
-- **Appearance.** Choose a style, theme and colors. Light and Dark affect
-  the panel alone. The bar always matches Omarchy.
+- **Appearance.** Choose a style, theme and colors, and how Fusion shows
+  covers. Light and Dark affect the panel alone. The bar always matches Omarchy.
 - **Bar.** Choose what the bar shows and what the mouse does. One display
   can have its own layout. The widget never takes more than a seventh of
   the display, and vertical bars use an icon.

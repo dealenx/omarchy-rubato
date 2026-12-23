@@ -74,6 +74,12 @@ facade for popout coordination and a TransformWatcher for anchoring. The
 transparent surface leaves the bar interactive and dismisses on outside
 clicks. Its reveal follows the edge, respecting host and local motion
 preferences.
+Every preset takes its font, theme colors and gap from the host. Native also
+follows the host's corner radius, while Fusion and Minimal round their own
+corners. ui/Tokens.qml holds the shared sizes, corners and colors. The
+header, rail and transport choose their layout from the preset.
+SessionModel.banner decides when Fusion runs a cover across the panel: for
+wide images, or for a track with no album while no cover is loaded.
 Theme changes flow through Omarchy's Style and Color singletons. All presets
 share the same QML control tree.
 
