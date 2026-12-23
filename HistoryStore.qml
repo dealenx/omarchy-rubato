@@ -39,7 +39,8 @@ Item {
     // An older read or append may still complete before deletion reaches disk.
     generation++
     rows = app ? rows.filter(r => r.app !== app) : []
-    if (!app || local) enqueue(app ? "remove" : "clear", {remove: app || ""})
+    // Session scope can still have a file from an earlier choice.
+    enqueue(app ? "remove" : "clear", {remove: app || ""})
   }
   function reset() {
     generation++
@@ -71,6 +72,11 @@ Item {
         else rows = rows.concat([item]).slice(-50)
         next[key] = 0
       }
+    }
+    // Pausing must not record the same playback again.
+    for (const r of service.sessions) {
+      const key = r.id + "/" + r.track
+      if (observed[key] === 0) next[key] = 0
     }
     observed = next
     wake.stop()
