@@ -11,6 +11,7 @@ ShellRoot {
   property var registry
   property var facade
   property var bar
+  property var published: null
   property bool sessionLocked: false
   property var bootIntro: null
   property var settings: ({id: plugin})
@@ -18,7 +19,9 @@ ShellRoot {
   function configure(position) {
     const config = {position, background:"opaque", layout:{
       left:[settings], center:[{id:"test.clock"}], right:[]}}
-    facade.barConfig = config
+    // The installed shell publishes the previous config to plugin facades.
+    facade.barConfig = published || config
+    published = config
     if (bar) bar.barConfig = config
     return config
   }
@@ -46,7 +49,7 @@ ShellRoot {
       _serviceLookup:key => key === root.plugin ? root.service : null,
       _updateSettings:(key, entry) => {
         if (key !== root.plugin) return false
-        root.settings = entry
+        root.settings = Object.assign({}, entry, {id: root.plugin})
         root.configure(root.bar.position)
         return true
       }
@@ -144,6 +147,11 @@ ShellRoot {
             root.check(slot.visible && widget.opened && widget.panel.loadedContent.configuring, "empty settings")
             service.players = [fixture]
             widget.panel.loadedContent.settingsPage.page = "priority"
+            service.update("audio", "showMixer", false)
+            root.check(!service.prefs.audio.showMixer, "a saved setting shows at once")
+            service.update("playback", "swipe", false)
+            root.check(!service.prefs.playback.swipe && !service.prefs.audio.showMixer, "a second change keeps the first")
+            service.update("audio", "showMixer", true)
             widget.panel.loadedContent.settingsPage.change("excludedApplications", true)
             break
           case 15:

@@ -38,13 +38,18 @@ Item {
   }
 
   readonly property var entry: {
+    // The host can publish barConfig to plugins one write late. The bar hands
+    // its widgets the current entry, so prefer that. Editing a stale copy
+    // would also drop the previous change.
+    const live = widgets.find(w => w && Object.keys(w.settings || {}).length)
+    if (live) return live.settings
     const layout = shell?.barConfig?.layout ?? {}
     for (const key of Object.keys(layout)) {
       if (!Array.isArray(layout[key])) continue
       const item = layout[key].find(e => e?.id === pluginId)
       if (item) return item
     }
-    return widgets[0]?.settings || {}
+    return {}
   }
   readonly property var prefs: Settings.validate(entry)
   function update(group, key, value) {
