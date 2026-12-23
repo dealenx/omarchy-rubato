@@ -43,20 +43,37 @@ cannot be detected. Browser classification uses reported identity, service
 and desktop entry. MPRIS supplies neither a trusted browser tag nor a
 guaranteed tab inventory. Exclude unfamiliar players when in doubt.
 
+### Explicit transfers
+
+policy/Handoff.js validates a single user-requested transfer by source and
+destination instance IDs, track IDs, selection, pin and route. Buttons capture
+both endpoints on press. The service isolates their claims and waits up to
+two seconds for destination playback. Only then does it request one source
+pause. It waits up to two more seconds for the matching paused state before
+switching the target. Unconfirmed effects produce feedback without a retry
+or rollback. Row actions invalidate only the affected player's ownership. An explicit
+transfer is separate from browser interruption handoff, which retains
+the configured pause/resume policy.
+
 ## Audio and screens
 
 AudioRegistry tracks the default sink and observes candidate playback nodes
 only while the mixer is open. Dynamic node properties are read after
 readiness. Individual sliders validate the live object, serial and ID.
-They clamp new writes to 0–100%. A unique application ID match may highlight
-a row. It never authorizes automatic gain changes. The listed default device
+They clamp new writes to 0–100%. Native mute and level writes are independent.
+Duplicate names get a display number while tracked. These numbers never
+authorize stream writes. The listed default device
 is not proof that an individual stream is routed there.
 
 A single shared panel owner prevents simultaneous active panels. Widget
 width uses each screen's logical geometry and a conservative one-seventh
 screen cap. The scoped facade exposes no exact remaining-space contract.
 Very crowded or customized layouts may require a smaller cap or icon mode.
-The native KeyboardPanel handles anchoring, outside clicks and focus.
+The native layer-shell PanelWindow in ui/Popup.qml uses the plugin bar
+facade for popout coordination and a TransformWatcher for anchoring. The
+transparent surface leaves the bar interactive and dismisses on outside
+clicks. Its reveal follows the edge, respecting host and local motion
+preferences.
 Theme changes flow through Omarchy's Style and Color singletons. All presets
 share the same QML control tree.
 

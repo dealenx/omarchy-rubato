@@ -30,6 +30,8 @@ function validate(raw) {
   return {
     schema: 1, future,
     appearance: {
+      motion: s.appearance?.motion !== false,
+      themeMode: choice(s.appearance?.themeMode, ["system", "light", "dark"]),
       preset: choice(s.appearance?.preset, ["fusion", "native", "minimal"]),
       colorMode: choice(s.appearance?.colorMode, ["theme", "dynamic"]),
       artworkAccent: s.appearance?.artworkAccent === true,
@@ -37,10 +39,15 @@ function validate(raw) {
     },
     bar: Object.assign(geometry(s.bar), {
       monitorOverrides: overrides, showPaused: s.bar?.showPaused !== false,
-      wheelAction: choice(s.bar?.wheelAction, ["track", "none"]),
+      wheelAction: choice(s.bar?.wheelAction, ["track", "none", "volume"]),
+      middleAction: choice(s.bar?.middleAction, ["mute", "next"]),
+      compactBar: s.bar?.compactBar === true,
       primaryAction: choice(s.bar?.primaryAction, ["playPause", "panel"])
     }),
     playback: {
+      follow: s.playback?.follow !== false,
+      remaining: s.playback?.remaining !== false,
+      swipe: s.playback?.swipe !== false,
       seekStepSeconds: bounded(s.playback?.seekStepSeconds, 10, 1, 60),
       selectionProtectionSeconds: bounded(s.playback?.selectionProtectionSeconds, 30, 0, 300)
     },

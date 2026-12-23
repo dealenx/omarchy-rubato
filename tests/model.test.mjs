@@ -52,3 +52,14 @@ test("light and dark artwork stay readable on the base panel across theme change
     }
   }
 })
+
+test("header ink keeps its contrast above the estimated artwork wash", () => {
+  for (const gray of [0.12,0.97]) {
+    const bg={r:gray,g:gray,b:gray}
+    for (const c of [{r:1,g:0,b:0.25},{r:0.5,g:0.5,b:0.5},{r:1,g:1,b:0},{r:0,g:0,b:0},{r:1,g:1,b:1}]) {
+      const accent=palette.accent([{...c,a:1}],bg)
+      const surface=palette.blend(bg,accent,gray<0.5?0.36:0.24)
+      assert.ok(palette.contrast(palette.headerInk(accent,surface,1),surface)>=4.5)
+    }
+  }
+})

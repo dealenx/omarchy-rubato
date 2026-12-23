@@ -9,6 +9,9 @@ Column {
   id: root
   required property var service
   required property var strings
+  required property Tokens theme
+  property string tab: "look"
+  property bool fromMore: false
   readonly property var prefs: service.prefs
   readonly property string app: service.current?.app || ""
   readonly property string screenName: service.panelOwner?.window?.screen?.name ?? ""
@@ -24,6 +27,8 @@ Column {
   function t(key) { return strings.t(key) }
   function back() {
     if (confirmation) confirmation = ""
+    else if (page === "history") page = "privacy"
+    else if (page && fromMore) { fromMore = false; page = "more" }
     else if (page) page = ""
     else done()
   }
@@ -31,11 +36,11 @@ Column {
     failed = !service.update(group, key, value)
   }
   function overrideLayout(key, value) {
-    const copy = Object.assign({}, overrides)
+    const copy = Object.assign({}, service.entry.bar?.monitorOverrides)
     if (key === "screen" && screenLayout) delete copy[screenName]
     else {
       const base = screenLayout || prefs.bar
-      const next = {mode: base.mode, maxWidth: base.maxWidth}
+      const next = Object.assign({},copy[screenName],{mode: base.mode, maxWidth: base.maxWidth})
       if (key !== "screen") next[key] = value
       copy[screenName] = next
     }
@@ -68,7 +73,7 @@ Column {
     }
     else if (key === "browserTrigger" && value === "sustained") confirmation = "browserWarning"
     else if (key === "applications") {
-      const copy = Object.assign({}, prefs.priority.applications)
+      const copy = Object.assign({},service.entry.priority?.applications)
       copy[app] = value
       write(page, key, copy)
     } else if (key === "excludedApplications") {
@@ -82,7 +87,7 @@ Column {
     switch (page) {
       case "appearance": return prefs.appearance.colorMode === "theme" ? [["artworkAccent", toggle]] : []
       case "bar": return [["mode", ["adaptive","icon","compact","artwork","full"]], ["maxWidth", [260,320,400,96,160,200]],
-        ["showPaused", toggle], ["wheelAction", ["track","none"]], ["primaryAction", ["playPause","panel"]]]
+        ["showPaused", toggle], ["wheelAction", ["volume","track","none"]], ["middleAction",["mute","next"]], ["primaryAction", ["playPause","panel"]]]
         .concat(screenName ? [["screen", toggle]] : [])
       case "playback": return [["seekStepSeconds",[10,15,30,5]], ["selectionProtectionSeconds",[30,60,120,0,10]]]
       case "priority": return app ? [["applications",[0,1,2,3,-3,-2,-1]]].concat(exclude) : []
@@ -109,15 +114,17 @@ Column {
   }
   component Note: Label {
     width: parent.width
-    maximumLineCount: 6
+    maximumLineCount: 20
     wrapMode: Text.Wrap
-    opacity: 0.85
+    color: root.theme.dim
+    font.family: root.theme.family
+    lineHeightMode: Text.FixedHeight
+    lineHeight: Style.space(18)
   }
-  component Button: Ui.Button {
+  component Button: ActionButton {
+    theme: root.theme
     width: parent.width
     focusable: true
-    leftAlign: true
-    foreground: Commons.Color.popups.text
     enabled: !root.prefs.future
   }
   component Choices: Column {
@@ -126,23 +133,23 @@ Column {
     required property var values
     width: parent.width
     spacing: Style.space(4)
-    Label { width: parent.width; text: root.t(group.key); font.bold: true }
+    Label { width: parent.width; text: root.t(group.key); font.bold: true; color: root.theme.fg; font.family: root.theme.family }
     RowLayout {
       width: parent.width
       spacing: Style.space(3)
       Repeater {
         model: group.values
-        Ui.Button {
+        ActionButton {
           required property string modelData
+          theme: root.theme
           Layout.fillWidth: true
           Layout.preferredWidth: 1
           Layout.minimumWidth: 0
-          horizontalPadding: Style.space(2)
-          focusable: true
+          pad: Style.space(2)
           enabled: !root.prefs.future
           text: root.t(modelData)
           selected: root.read(group.key) === modelData
-          foreground: Commons.Color.popups.text
+          ink: selected ? theme.accent : theme.fg
           Accessible.name: root.t(group.key) + " " + text
           Accessible.checked: selected
           onClicked: if (!selected) root.change(group.key, modelData)
@@ -150,11 +157,128 @@ Column {
       }
     }
   }
-  Button {
-    iconText: "󰁍"
-    text: root.t(root.page || "settings")
-    enabled: true
-    onClicked: root.back()
+  RowLayout {
+    width: parent.width
+    height: Style.space(root.theme.nativeStyle ? 40 : 36)
+    Label {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      font.family: root.theme.family
+      font.pixelSize: Style.space(14)
+      font.bold: true
+      text: root.t(root.page || "settings")
+      color: root.theme.fg
+    }
+    ActionButton {
+      theme: root.theme
+      visible: !root.page && !root.confirmation
+      text: root.t("more")
+      ink: theme.dim
+      onClicked: root.page="more"
+    }
+    ActionButton {
+      theme: root.theme
+      text: root.t(root.page || root.confirmation ? "back" : "done")
+      textSize: Style.space(13)
+      onClicked: root.back()
+    }
+  }
+  Column {
+    width: parent.width
+    visible: !root.page && !root.confirmation
+    spacing: Style.space(6)
+    Rectangle {
+      width: parent.width
+      height: Style.space(34)
+      radius: Style.space(9)
+      color: root.theme.soft
+      RowLayout {
+        anchors.fill: parent
+        anchors.margins: Style.space(3)
+        spacing: Style.space(2)
+        Repeater {
+          model: ["look","controls","shortcuts"]
+          ActionButton {
+            required property string modelData
+            theme: root.theme
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.minimumWidth: 0
+            Layout.fillHeight: true
+            text: root.t(modelData)
+            selected: root.tab===modelData
+            fill: selected ? theme.bg : "transparent"
+            ink: selected ? theme.accent : theme.fg
+            onClicked: root.tab=modelData
+          }
+        }
+      }
+    }
+    Item { width: 1; height: Style.space(1) }
+    Repeater {
+      model: root.page ? [] : root.tab==="look" ? [
+        ["appearance","colorMode","colors"],["appearance","themeMode","lightTheme"],
+        ["bar","compactBar"],["audio","showMixer","mixerShortcut"],["appearance","motion"]]
+        : root.tab==="controls" ? [["playback","follow"],["playback","remaining"],
+        ["playback","seekStepSeconds","step",[5,10,15,30]],["bar","wheelAction","barWheel",["volume","track","none"]],
+        ["playback","swipe"]] : []
+      Preference {
+        required property var modelData
+        readonly property string group: modelData[0]
+        readonly property string key: modelData[1]
+        theme: root.theme
+        enabled: !root.prefs.future
+        title: root.t(modelData[2] || key)
+        value: key==="colorMode" ? root.prefs.appearance.colorMode==="dynamic" :
+          key==="themeMode" ? theme.light : root.prefs[group][key]
+        choices: modelData[3] || []
+        format: v => key==="seekStepSeconds" ? root.display(v)+" "+root.t("seconds") :
+          root.t(v==="track"?"tracks":v==="none"?"off":v)
+        onEdited: next => root.write(group,key,key==="colorMode"?(next?"dynamic":"theme"):
+          key==="themeMode"?(next===theme.systemLight?"system":next?"light":"dark"):next)
+      }
+    }
+    Repeater {
+      model: root.tab==="shortcuts" && !root.page ? [
+        ["playPause","Space / K"],["seek","← / →"],["skip","Shift + ← / →"],["volume","↑ / ↓"],
+        ["mute","M"],["selectPlayer","1 / 2"],["transferKey","Shift + 1 / 2"],["pin","P"],
+        ["collapsePanel","B"],["close","Esc"]
+      ] : []
+      RowLayout {
+        id: keyRow
+        required property var modelData
+        width: parent.width
+        height: Style.space(25)
+        Label {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          font.family: root.theme.family
+          color: root.theme.fg
+          text: root.t(keyRow.modelData[0])
+        }
+        Rectangle {
+          implicitWidth: cap.implicitWidth+Style.space(14)
+          implicitHeight: Style.space(22)
+          radius: Style.space(5)
+          border.color: root.theme.line
+          color: root.theme.soft
+          Label {
+            id: cap
+            anchors.centerIn: parent
+            font.pixelSize: Style.space(11)
+            color: root.theme.fg
+            text: keyRow.modelData[1]
+          }
+        }
+      }
+    }
+    Note {
+      text: root.tab!=="shortcuts" ? root.t(root.tab==="look"?"lookHint":"controlHint") :
+        [root.t("barWheel")+" · "+root.t(root.prefs.bar.wheelAction),
+         root.t("middleAction")+" · "+root.t(root.prefs.bar.middleAction),
+         root.t("swipe")+" · "+root.display(root.prefs.playback.swipe),
+         root.t("players")+" · S",root.prefs.audio.showMixer ? root.t("mixer")+" · Shift+M" : ""].filter(Boolean).join("   ")
+    }
   }
   Note {
     visible: root.failed || root.prefs.future || root.service.history.failed
@@ -171,12 +295,17 @@ Column {
     width: parent.width
     visible: !root.confirmation
     Repeater {
-      model: root.page ? [] : ["appearance","bar","playback","priority","interruption","audio","privacy","advanced"]
+      model: root.page !== "more" ? [] : ["appearance","bar","playback","priority","interruption","audio","privacy","advanced"]
       Button {
         required property string modelData
         text: root.t(modelData)
-        onClicked: root.page = modelData
+        onClicked: { root.fromMore = true; root.page = modelData }
       }
+    }
+    Button {
+      visible: root.page === "more" && !!root.service.current?.player?.canRaise
+      text: root.t("raise")
+      onClicked: root.service.dispatch(root.service.current,"raise")
     }
     Note {
       visible: ["priority","privacy","interruption"].includes(root.page)
@@ -187,29 +316,24 @@ Column {
       spacing: Style.space(12)
       visible: root.page === "appearance"
       Choices { key: "preset"; values: ["native", "minimal", "fusion"] }
+      Choices { key: "themeMode"; values: ["system","light","dark"] }
       TrackHeader {
         width: parent.width
         visible: !!root.service.current && root.page === "appearance"
         preview: true
-        tokens: Tokens {
-          preset: root.prefs.appearance.preset
-          accent: root.service.artwork.accent
-        }
+        tokens: root.theme
         row: root.service.current
-        image: visible ? root.service.artwork.image : ""
+        artwork: visible ? root.service.artwork : null
         unknown: root.t("unknown")
       }
       Choices { key: "artworkPolicy"; values: ["off", "local-safe", "spotify", "https"] }
       Note {
-        readonly property var art: root.service.artwork
-        text: root.t(art.policy === "off" ? "coverOff" : art.failed ? "coverFailed"
-          : !art.candidate ? "coverMissing" : !art.url ? (art.spotifyCover ? "allowSpotify" : "coverBlocked")
-          : art.image ? "coverReady" : "coverLoading")
+        text: root.t(root.service.artwork.status)
       }
       Button {
         text: root.t("retry")
         visible: root.service.artwork.failed
-        onClicked: root.service.artwork.refresh()
+        onClicked: root.service.artwork.refresh(true)
       }
       Button {
         visible: root.service.artwork.policy === "off"
@@ -225,15 +349,16 @@ Column {
     }
     Repeater {
       model: root.options()
-      Button {
+      Preference {
         required property var modelData
         readonly property string key: modelData[0]
-        readonly property var current: root.read(key)
-        text: root.t(key) + "  ·  " + root.display(current)
-        onClicked: {
-          const values = modelData[1]
-          root.change(key, values[(values.indexOf(current) + 1) % values.length])
-        }
+        theme: root.theme
+        enabled: !root.prefs.future
+        title: root.t(key)
+        value: root.read(key)
+        choices: typeof value === "boolean" ? [] : modelData[1]
+        format: v => root.display(v)
+        onEdited: next => root.change(key,next)
       }
     }
     Note {
@@ -248,7 +373,10 @@ Column {
     Button {
       visible: root.page === "playback"
       text: root.t("reset")
-      onClicked: root.service.select(root.service.current, "auto")
+      onClicked: {
+        root.write("playback","follow",true)
+        root.service.select(root.service.current, "auto")
+      }
     }
     Button {
       visible: root.page === "privacy" && !!root.app
@@ -284,6 +412,8 @@ Column {
         required property var modelData
         width: ListView.view.width
         height: Style.space(30)
+        color: root.theme.fg
+        font.family: root.theme.family
         text: [modelData.artist, modelData.title].filter(Boolean).join(" — ")
       }
     }

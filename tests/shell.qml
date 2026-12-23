@@ -1,6 +1,8 @@
 import qs.Commons as Commons
 import QtQuick
+import QtTest as Test
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Hyprland
@@ -25,12 +27,18 @@ ShellRoot {
     if (!ok) { console.error("Error: " + message); Qt.exit(1) }
   }
 
+  FileView {
+    id: disk
+    path: Quickshell.env("RUBATO_DISK") || ""
+    blockWrites: true
+  }
   QtObject {
     id: facade
     property var barConfig: ({layout: {left: [{id: "io.github.nsumbadze.rubato"}]}})
     function updateEntryInline(key, next) {
       if (key !== bar.pluginId) return false
       barConfig = {layout:{left:[Object.assign({id:key}, next)]}}
+      if (disk.path) disk.setText(JSON.stringify(barConfig))
       return true
     }
     function serviceFor(key) {
@@ -57,24 +65,105 @@ ShellRoot {
       Qt.quit()
     }
   }
+  Component { id: inputFactory; Test.TestEvent {} }
+  function gestures(view) {
+    const input = inputFactory.createObject(view)
+    const cover = view.header.coverItem
+    const timeline = view.seek
+    const previous = fixture.uniqueId
+    input.mousePress(cover,70,35,Qt.LeftButton,0,1)
+    input.mouseMove(cover,12,34,1,Qt.LeftButton,0)
+    input.mouseRelease(cover,12,34,Qt.LeftButton,0,1)
+    check(fixture.uniqueId === previous+1 && !view.configuring,"horizontal cover swipe")
+    input.mousePress(timeline,40,10,Qt.LeftButton,0,1)
+    input.mouseMove(timeline,100,10,1,Qt.LeftButton,0)
+    fixture.position=70
+    input.mouseRelease(timeline,100,10,Qt.LeftButton,0,1)
+    check(Math.abs(fixture.position-100*fixture.length/timeline.width)<1,"drag beats position update")
+    input.mousePress(timeline,60,10,Qt.LeftButton,0,1)
+    fixture.uniqueId++
+    fixture.position=8
+    input.mouseRelease(timeline,120,10,Qt.LeftButton,0,1)
+    check(fixture.position===8,"replacement during drag")
+    service.update("bar","wheelAction","volume")
+    input.mouseWheel(first,40,10,0,0,0,120,1)
+    check(Math.abs(fixture.volume-0.7)<0.001,"wheel on real widget")
+    input.mouseClick(first,40,10,Qt.MiddleButton,0,1)
+    check(fixture.volume===0,"middle mute")
+    view.forceActiveFocus()
+    input.keyClick(Qt.Key_M,0,1)
+    check(Math.abs(fixture.volume-0.7)<0.001,"keyboard unmute")
+    input.keyClick(Qt.Key_Tab,0,1)
+    check(view.header.metadataFocused,"Tab to metadata")
+    input.keyClick(Qt.Key_Question,0,1)
+    check(view.settingsPage?.tab==="shortcuts","open help with focused key")
+    input.keyClick(Qt.Key_Escape,0,1)
+    check(!view.configuring && first.opened,"Escape backs out")
+    view.configuring=true
+    view.settingsPage.tab="controls"
+    view.settingsPage.write("appearance","themeMode","light")
+    check(view.visuals.light,"local light theme")
+    view.settingsPage.write("appearance","themeMode","dark")
+    check(!view.visuals.light,"local dark theme")
+    view.settingsPage.write("appearance","themeMode","system")
+    view.configuring=false
+  }
   Timer {
     id: finish
-    interval: 1400
+    property string retryPath: ""
+    interval: Quickshell.env("RUBATO_PAGE") === "spotify" ? 10500 : 1400
     onTriggered: {
       root.check(root.first.opened && root.first.panel.loadedContent, "mapped popup")
       const page = Quickshell.env("RUBATO_PAGE")
+      if (page === "regression") { regression.start(); return }
+      if (page === "gestures") root.gestures(root.first.panel.loadedContent)
+      if (page === "players" || page === "players-small") {
+        const view = root.first.panel.loadedContent
+        const list = view.playerList
+        const top = list.mapToItem(view, 0, 0).y
+        root.check(list.visible && list.count === 2 && top >= 0 && top + list.height <= view.height + 1,
+          "both player rows inside the popup")
+        if (page === "players-small") root.check(view.height < view.implicitHeight, "restricted popup height")
+      }
+      if (page === "spotify") {
+        const art = root.service.artwork
+        root.check(art.spotifyCover && art.policy === "spotify" && !!art.image && !art.failed, "Spotify remote cover")
+        root.check(root.first.panel.loadedContent.header.coverItem.ready, "Spotify thumbnail visible")
+        console.log("RUBATO_PASS Spotify CDN to panel")
+        Qt.quit()
+        return
+      }
       if (["art", "wide", "rounded"].includes(page)) {
         const header = root.first.panel.loadedContent.header
         root.check(header.coverItem.ready, "thumbnail decoded")
+        root.check(root.service.artwork.status === "coverReady", "Qt confirmed the loaded thumbnail")
         root.check(header.landscape === (page === "wide"), "thumbnail shape")
         if (page === "wide") root.check(Math.abs(header.coverItem.width / header.coverItem.height - 16/9) < 0.03, "landscape ratio")
         if (page === "rounded") root.check(header.coverItem.rounded, "rounded GPU cover")
         const art = root.service.artwork
         root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
         root.check(art.accent.r > 0.9 && art.accent.g > 0.6 && art.accent.b < 0.4, "dynamic accent")
+        if (!retryPath) {
+          retryPath = art.image
+          art.reportDecode(art.generation - 1, retryPath, false)
+          root.check(art.status === "coverReady", "ignore stale decode errors")
+          art.reportDecode(art.generation, retryPath, false)
+          root.check(art.status === "coverDisplay" && !art.image, "surface Qt image failure")
+          art.reportDecode(art.generation, retryPath, true)
+          root.check(art.failed && !art.decoded, "ignore late acknowledgement")
+          art.refresh(true)
+          root.check(art.rebuild && art.status === "coverLoading", "retry bypasses rejected thumbnail")
+          restart()
+          return
+        }
+        root.check(art.image === retryPath && art.decoded, "rebuilt thumbnail returned to the panel")
         root.service.update("appearance","artworkPolicy","off")
-        root.check(!art.image && !art.url, "clear artwork")
+        root.check(!art.image && !art.url && !art.decoded, "clear artwork")
         art.clearCache()
+      }
+      if (page === "players-small") {
+        root.check(!root.first.panel.loadedContent.seek.sampling, "offscreen timeline stops")
+        root.first.panel.loadedContent.choosing = false
       }
       root.first.panel.loadedContent.configuring = false
       root.first.panel.loadedContent.mixing = false
@@ -112,6 +201,43 @@ ShellRoot {
     }
   }
 
+  Timer {
+    id: hotplug
+    property int phase: 0
+    repeat: true
+    interval: 600
+    onTriggered: {
+      const w=root.first
+      if (phase===0) {
+        root.check(w.opened && w.panel.screen.name==="HEADLESS-1" && w.panel.loadedContent.activeFocus,"first screen focus")
+        console.log("OUTPUT disable")
+      } else if (phase===1) {
+        root.check(Quickshell.screens.length===1 && !w.opened && !w.panel.visible && !w.panel.loadedContent.settingsPage?.confirmation,"unplug dismiss")
+        console.log("OUTPUT enable")
+      } else if (phase===2) {
+        root.check(Quickshell.screens.length===2,"screen returned")
+        root.service.unregister(w)
+        w.destroy()
+        root.surface.destroy()
+        const screen=Quickshell.screens.find(s=>s.name==="HEADLESS-1")
+        root.surface=root.load("tests/window.qml",null,{screen})
+        root.first=root.load("BarWidget.qml",root.surface.contentItem,{bar:bar})
+      } else if (phase===3) {
+        // The host rebuilds its output content item after Wayland removal.
+        w.open()
+      }
+      else {
+        root.check(w.panel.screen.name==="HEADLESS-1" && w.panel.loadedContent.activeFocus,"focus after reattach")
+        w.close()
+        console.log("RUBATO_PASS hotplug")
+        Qt.quit()
+      }
+      phase++
+    }
+  }
+
+  Profile { id: profile; harness: root; player: fixture }
+  Regression { id: regression; harness: root; player: fixture; target: browser }
   Component.onCompleted: {
     // In a running Omarchy shell these are already used by stock services and the bar.
     if (Quickshell.env("RUBATO_BENCH")) {
@@ -131,9 +257,31 @@ ShellRoot {
     running: !Quickshell.env("RUBATO_BENCH")
     interval: 800
     onTriggered: {
+      if (Quickshell.env("RUBATO_DISK")) {
+        facade.barConfig = JSON.parse(disk.text())
+        const s=root.service
+        if (Quickshell.env("RUBATO_WRITE")==="1") {
+          root.check(s.update("playback","follow",false) && s.update("bar","middleAction","next"),"disk save")
+        } else {
+          root.check(!s.prefs.playback.follow && s.prefs.bar.middleAction==="next" &&
+            s.prefs.playback.seekStepSeconds===17 && s.entry.bar.custom===42 && s.entry.extra==="keep" &&
+            s.prefs.bar.monitorOverrides["HEADLESS-1"].maxWidth===170 && !s.prefs.privacy.remoteArtwork,"fresh process settings")
+        }
+        console.log("RUBATO_PASS disk")
+        Qt.quit()
+        return
+      }
       const ipc = IpcRegistry.call("rubato", "status", [])
       root.check(ipc.ran, "missing IPC handler")
       console.log("RUBATO_COUNTS", ipc.output)
+      if (Quickshell.env("RUBATO_LIVE_COVERS") === "1") {
+        liveCovers.panel = root.load("ui/MediaPanel.qml", host, {
+          service: root.service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
+          showing: true, width: 340
+        })
+        liveCovers.start()
+        return
+      }
       if (Quickshell.env("RUBATO_LIVE") !== "1") {
         if (Quickshell.env("RUBATO_BUS_TEST") === "history") {
           root.service.players = [fixture]
@@ -164,7 +312,9 @@ ShellRoot {
         root.check(!root.first.visible && !root.second.visible, "expected empty private bus")
         if (Quickshell.env("RUBATO_PANEL") === "1") {
           const page = Quickshell.env("RUBATO_PAGE")
-          root.surface = root.load("tests/window.qml", null, {screen:Quickshell.screens[0]})
+          if (page === "profile") { profile.start(); return }
+          const screen = page==="hotplug" ? Quickshell.screens.find(s=>s.name==="HEADLESS-1") : Quickshell.screens[0]
+          root.surface = root.load("tests/window.qml", null, {screen})
           if (page === "dual") {
             root.check(Quickshell.screens.length === 2, "two screens")
             root.otherSurface = root.load("tests/window.qml", null, {screen:Quickshell.screens[1]})
@@ -179,17 +329,31 @@ ShellRoot {
           root.service.players = [fixture]
           root.first.open()
           const view = root.first.panel.loadedContent
+          if (page==="hotplug") {
+            view.configuring=true
+            view.settingsPage.page="privacy"
+            view.settingsPage.confirmation="clear"
+            hotplug.start()
+            return
+          }
           root.service.update("privacy", "historyScope", "local")
           root.service.setHistory("record")
           Qt.callLater(function() {
             root.service.history.enqueue("append", {add:{app:"fixture", at: Math.floor(Date.now()/1000), title:"Track", artist:"Artist"}})
           })
-          if (["art", "wide", "rounded"].includes(page)) {
+          if (page === "players" || page === "players-small") {
+            root.service.players = [fixture, browser]
+            view.choosing = true
+          } else if (page === "spotify") {
+            root.service.setArtwork("spotify")
+            root.service.update("appearance", "colorMode", "dynamic")
+            fixture.trackArtUrl = "https://i.scdn.co/image/ab67616d0000b2732c5b24ecfa39523a75c993c4"
+          } else if (["art", "wide", "rounded"].includes(page)) {
             root.service.update("appearance", "colorMode", "dynamic")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
           } else if (page === "mixer") view.mixing = true
           else if (page === "minimal" || page === "native") root.service.update("appearance", "preset", page)
-          else if (page && page !== "preview" && page !== "dual") {
+          else if (page && page !== "preview" && page !== "dual" && page !== "gestures" && page !== "regression") {
             view.configuring = true
             view.settingsPage.page = page === "settings" ? "" : page
           }
@@ -290,6 +454,54 @@ ShellRoot {
   }
 
   Fixture { id: fixture }
+  Fixture {
+    id: browser
+    dbusName: "org.mpris.MediaPlayer2.chromium.instance2"
+    identity: "Chromium"
+    trackTitle: "Night Train"
+    trackArtist: "Signal Studio"
+    playbackState: 2
+  }
+
+  // Only select targets inside this test service. No transport commands.
+  Timer {
+    id: liveCovers
+    property var panel: null
+    property bool spotify: true
+    property int target: 0
+    property int ticks: 0
+    property bool failed: false
+    repeat: true
+    interval: 100
+    onTriggered: {
+      const s = root.service
+      const row = s.sessions.find(r => spotify
+        ? /^org\.mpris\.MediaPlayer2\.spotify($|\.)/i.test(r.name)
+        : r.browser && String(r.player.trackArtUrl).startsWith("file:///tmp/"))
+      if (!target && row && s.select(row, "pin")) {
+        target = row.id
+        s.setArtwork(spotify ? "spotify" : "local-safe")
+        s.update("appearance", "colorMode", "dynamic")
+      }
+      const matched = target && s.current?.id === target && root.first.session?.id === target
+        && root.second.session?.id === target
+      const ready = matched && s.artwork.status === "coverReady"
+        && [panel.header.coverItem, root.first.coverItem, root.second.coverItem].every(
+          item => item.visible && item.ready && item.source === s.artwork.image)
+      if (!ready && ++ticks < 120 && !(matched && s.artwork.failed)) return
+      console.log("RUBATO_COVER", spotify ? "Spotify" : "Browser", matched ? s.artwork.status : "noTarget", !!ready)
+      if (!ready) failed = true
+      s.setArtwork("off")
+      if (spotify) {
+        spotify = false
+        ticks = target = 0
+        return
+      }
+      stop()
+      if (failed) Qt.exit(1)
+      else { console.log("RUBATO_PASS"); Qt.quit() }
+    }
+  }
 
   function exercise() {
     service.players = [fixture]
@@ -298,6 +510,68 @@ ShellRoot {
     check(label.textFormat === Text.PlainText && label.text.includes("<img"), "plain text")
     const panel = load("ui/MediaPanel.qml", host, { service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
     check(panel.seek.sampling, "progress enabled")
+    service.players = [fixture, browser]
+    const destination = () => service.sessions.find(r=>r.player===browser)
+    browser.refuse = true
+    check(service.transferTo(destination()), "handoff queued")
+    service.evaluate()
+    check(fixture.pauseCalls === 0 && service.transfer && browser.playCalls === 1, "wait for acknowledgement")
+    browser.uniqueId++
+    service.evaluate()
+    check(!service.transfer && fixture.pauseCalls === 0, "replacement cancels handoff")
+    browser.refuse = false
+    check(service.transferTo(destination()), "handoff retry")
+    service.evaluate()
+    service.evaluate()
+    check(fixture.pauseCalls === 1 && browser.playCalls === 2 && service.current.player === browser, "one pause after acknowledgement")
+    fixture.playbackState = 1
+    browser.playbackState = 2
+    service.select(service.sessions.find(r=>r.player===fixture))
+    service.toggleSession(destination())
+    check(browser.playbackState === 1 && fixture.pauseCalls === 1, "independent row playback")
+    service.toggleSession(destination())
+    panel.shortcut(Qt.Key_M,0)
+    check(fixture.volume===0,"selected player mute")
+    panel.shortcut(Qt.Key_M,0)
+    check(fixture.volume===0.65,"unmute restores selected player")
+    fixture.volumeSupported=false
+    panel.shortcut(Qt.Key_Up,0)
+    check(fixture.volume===0.65,"unsupported volume ignored")
+    fixture.volumeSupported=true
+    service.update("bar","wheelAction","volume")
+    first.wheel(120)
+    first.wheel(120)
+    check(Math.abs(fixture.volume-0.7)<0.001,"wheel throttle")
+    service.update("appearance","motion",false)
+    check(!panel.visuals.motion,"motion disabled")
+    service.update("appearance","motion",true)
+    Style.reduceMotion = true
+    check(!panel.visuals.motion,"system reduced motion")
+    Style.reduceMotion = false
+    panel.shortcut(Qt.Key_Question,0)
+    check(panel.settingsPage?.tab==="shortcuts","shortcut guide")
+    panel.back()
+    panel.shortcut(Qt.Key_Right,0)
+    check(fixture.position===96,"seek step")
+    panel.shortcut(Qt.Key_Left,0)
+    panel.choosing = true
+    const list = panel.playerList
+    const browserId = service.sessions.find(r => r.player === browser).id
+    check(list.order.length === 2 && list.order[list.currentIndex] === service.current.id, "cursor starts on target")
+    list.currentIndex = list.order.indexOf(browserId)
+    browser.playbackState = 1
+    check(service.sessions[0].id === browserId && list.order[list.currentIndex] === browserId, "stable cursor across reorder")
+    browser.playbackState = 2
+    list.choose(browserId)
+    check(!panel.choosing && first.session.id === browserId && second.session.id === browserId
+      && fixture.playbackState === 1 && browser.playbackState === 2, "switch targets without transport")
+    panel.choosing = true
+    service.select(service.current, "pin")
+    check(!panel.choosing && !panel.canChoose, "pin closes chooser")
+    service.select(service.current, "pin")
+    panel.choosing = true
+    service.players = [fixture]
+    check(!panel.choosing && !list.order.length, "removed player closes chooser")
     check(service.update("bar", "maxWidth", 180), "save width")
     check(first.budget === Style.space(180) && second.budget === first.budget, "preferences shared")
     check(service.update("appearance", "preset", "minimal") && service.prefs.bar.maxWidth === 180, "merge")
@@ -353,6 +627,20 @@ ShellRoot {
     check(!service.artwork.url && !service.prefs.privacy.remoteArtwork, "Spotify rejects arbitrary hosts")
     fixture.trackArtUrl = "https://i.scdn.co/image/" + "a".repeat(40)
     check(service.artwork.url === fixture.trackArtUrl, "allow Spotify cover")
+    const prefix = "file:///tmp/omarchy-rubato/"
+    const digest = "a".repeat(64)
+    const art = service.artwork
+    check(art.isThumbnail(prefix + digest + ".png"), "legacy cache name")
+    check(art.isThumbnail(prefix + digest + "-" + digest + ".png"), "current cache name")
+    check(!art.isThumbnail("https://example.invalid/omarchy-rubato/" + digest + ".png"), "reject remote worker output")
+    check(!art.decoded && art.status === "coverLoading", "no success before decoding")
+    art.reportDecode(art.generation, "", true)
+    check(!art.decoded, "ignore empty decode acknowledgement")
+    art.acceptResult({error:"coverDenied"})
+    check(IpcRegistry.call("rubato", "artworkStatus", []).output === "coverDenied", "artwork diagnostics")
+    art.acceptResult({error:"https://example.invalid/private"})
+    check(art.status === "coverFailed", "no arbitrary error content")
+    art.refresh()
     const albumGeneration = service.artwork.generation
     fixture.next()
     check(service.artwork.generation === albumGeneration, "keep Spotify art across tracks")
@@ -378,9 +666,21 @@ ShellRoot {
     check(first.implicitWidth === 28 && !label.text.includes("Artist"), "vertical icon")
     service.players = []
     check(!first.visible && !second.implicitHeight, "removal")
+    const legacy = {id:bar.pluginId,extra:"kept",bar:{wheelAction:"none",extra:9},
+      playback:{seekStepSeconds:17},appearance:{preset:"native"}}
+    facade.barConfig={layout:{left:[legacy]}}
+    check(service.update("bar","middleAction","next") && service.update("appearance","motion",false),
+      "upgrade old inline preferences")
+    const saved=JSON.parse(JSON.stringify(facade.barConfig))
     const old = service
     service = null
     old.destroy()
     check(!first.mediaService && !second.mediaService, "detachment")
+    facade.barConfig=saved
+    service=load("Service.qml",null,{shell:facade})
+    check(service.entry.extra==="kept" && service.entry.bar.extra===9 && service.prefs.bar.middleAction==="next"
+      && service.prefs.bar.wheelAction==="none" && service.prefs.playback.seekStepSeconds===17
+      && !service.prefs.appearance.motion && service.prefs.appearance.preset==="native",
+      "restart preserves unknown fields, existing choices and new preferences")
   }
 }

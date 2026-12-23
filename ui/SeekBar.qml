@@ -4,7 +4,7 @@ import qs.Commons as Commons
 import qs.Ui as Ui
 import "../media/SessionModel.js" as Model
 
-Column {
+Item {
   id: root
   required property var service
   required property bool showing
@@ -12,8 +12,10 @@ Column {
   readonly property var row: service?.current ?? null
   readonly property var player: row?.player ?? null
   readonly property real duration: Model.duration(player)
-  readonly property bool sampling: showing && visible && !!row?.playing
-  property color accent: Commons.Color.accent
+  property bool inViewport: true
+  readonly property bool sampling: showing && inViewport && visible && !!row?.playing
+  required property Tokens theme
+  implicitHeight: Style.space(39)
   property int tick: 0
   readonly property real position: samplePosition(tick)
   function samplePosition(sampleTick) {
@@ -27,38 +29,59 @@ Column {
     onTriggered: root.tick++
   }
 
-  Ui.PanelSlider {
+  Rail {
     id: slider
     width: parent.width
+    theme: root.theme
     maximum: root.duration
     step: root.service?.prefs.playback.seekStepSeconds ?? 10
     value: root.position
     enabled: !!root.service?.allowed("seek")
-    activeFocusOnTab: enabled
-    Accessible.role: Accessible.Slider
     Accessible.name: root.strings.t("seek")
-    fillColor: root.accent
-    trackColor: Qt.alpha(Commons.Color.popups.text, 0.18)
-    knobColor: activeFocus ? root.accent : Commons.Color.popups.text
+    Accessible.description: Model.clock(live)
     property var captured: null
-    onDraggingChanged: if (dragging) captured = root.row
-    onMoved: if (!dragging) captured = root.row
-    onReleased: value => {
-      if (root.showing) root.service?.dispatch(captured, "seek", value)
+    onStarted: captured = root.row
+    onEnabledChanged: if (!enabled) captured = null
+    onCommitted: next => {
+      if (root.showing) root.service?.dispatch(captured, "seek", next)
       captured = null
-      liveValue = root.position
-    }
-    Keys.onLeftPressed: root.service.dispatch(root.row, "seek", value - step)
-    Keys.onRightPressed: root.service.dispatch(root.row, "seek", value + step)
-    Keys.onPressed: event => {
-      if (event.key === Qt.Key_Home || event.key === Qt.Key_End)
-        event.accepted = root.service.dispatch(root.row, "seek", event.key === Qt.Key_Home ? 0 : root.duration)
     }
   }
-  Item {
-    width: parent.width
-    height: elapsed.implicitHeight
-    Label { id: elapsed; text: Model.clock(slider.liveValue); opacity: 0.8 }
-    Label { anchors.right: parent.right; text: "−" + Model.clock(root.duration - slider.liveValue); opacity: 0.8 }
+  Label {
+    y: Style.space(17)
+    height: Style.space(22)
+    color: root.theme.dim
+    font.pixelSize: Style.space(11)
+    text: Model.clock(slider.live)
+  }
+  ActionButton {
+    theme: root.theme
+    y: Style.space(17)
+    height: Style.space(22)
+    anchors.right: parent.right
+    pad: 0
+    mono: true
+    ink: theme.dim
+    textSize: Style.space(11)
+    property bool remaining: root.service?.prefs.playback.remaining ?? true
+    text: remaining ? "−" + Model.clock(root.duration-slider.live) : Model.clock(root.duration)
+    hint: root.strings.t("remaining")
+    onClicked: root.service.update("playback","remaining",!remaining)
+  }
+  Rectangle {
+    visible: slider.hovered && slider.enabled
+    color: root.theme.bg
+    width: tip.implicitWidth + Style.space(12)
+    height: tip.implicitHeight + Style.space(8)
+    radius: Style.space(4)
+    y: -height
+    x: Math.max(0, Math.min(parent.width-width, slider.cursorX-width/2))
+    Label {
+      id: tip
+      font.pixelSize: Style.space(11)
+      color: root.theme.fg
+      anchors.centerIn: parent
+      text: Model.clock(Math.round(root.duration * slider.cursorX / Math.max(1,slider.width)))
+    }
   }
 }

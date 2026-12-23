@@ -23,13 +23,15 @@ Ui.BarWidget {
   readonly property var geometry: prefs.monitorOverrides?.[window?.screen?.name] ?? prefs
   readonly property int budget: Math.min(Style.space(Math.max(32, Math.min(480, Number(geometry.maxWidth) || 260))),
     Math.floor((window?.screen?.width || 1920) / 7))
-  readonly property string mode: Model.mode(geometry.mode, budget / Style.space(100) * 100, vertical)
+  readonly property string mode: Model.mode(prefs.compactBar && geometry.mode !== "icon" ? "compact" : geometry.mode, budget / Style.space(100) * 100, vertical)
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
   readonly property bool minimal: preset === "minimal"
   readonly property bool fusion: preset === "fusion"
-  readonly property color accent: mediaService?.artwork.accent ?? "transparent"
+  Rubato.Tokens { id: tokens; service: root.mediaService }
+  readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
+  readonly property alias coverItem: barCover
   readonly property alias labelItem: label
   readonly property alias panel: popup.item
   property bool popoutSwitchClosing: false
@@ -67,23 +69,37 @@ Ui.BarWidget {
   implicitWidth: !visible ? 0 : mode === "icon" ? barSize : budget
   implicitHeight: visible ? barSize : 0
   Behavior on implicitWidth {
-    enabled: root.visible && !root.vertical && root.implicitWidth < root.budget
+    enabled: tokens.motion && root.visible && !root.vertical && root.implicitWidth < root.budget
     NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
   }
   clip: true
 
   Rectangle {
-    anchors.fill: parent
-    anchors.topMargin: Style.space(1)
-    anchors.bottomMargin: anchors.topMargin
-    visible: root.preset !== "native" && root.mode !== "icon"
-    radius: root.minimal ? height / 2 : Style.space(6)
-    color: Qt.alpha(root.minimal ? root.bar?.barForeground ?? "transparent" : root.accent,
-                    hit.containsMouse || root.opened ? 0.2 : root.minimal ? 0.075 : 0.13)
-    Behavior on color { ColorAnimation { duration: Style.duration(160) } }
+    anchors.centerIn: parent
+    width: root.width
+    height: Math.min(root.height,Style.space(35))
+    radius: root.minimal ? height/2 : root.fusion ? Style.space(8) : 0
+    color: hit.containsMouse ? Qt.tint(tokens.bg,tokens.soft) : tokens.bg
+    Behavior on color { ColorAnimation { duration: tokens.feedback } }
   }
 
-  Timer { id: wheelGuard; interval: 240 }
+  Timer { id: wheelGuard; interval: root.prefs.wheelAction === "volume" ? 65 : 400 }
+  property real accumulated: 0
+  Timer { id: wheelDecay; interval: 220; onTriggered: root.accumulated = 0 }
+  onPrefsChanged: accumulated = 0
+  function wheel(delta) {
+    if (!delta || wheelGuard.running || prefs.wheelAction === "none") return
+    if (prefs.wheelAction === "volume") mediaService?.adjustVolume(delta > 0 ? 0.05 : -0.05)
+    else {
+      if (accumulated * delta < 0) accumulated = 0
+      accumulated += delta
+      wheelDecay.restart()
+      if (Math.abs(accumulated) < 80) return
+      accumulated = 0
+      mediaService?.dispatch(session,delta > 0 ? "previous" : "next")
+    }
+    wheelGuard.start()
+  }
   MouseArea {
     id: hit
     anchors.fill: parent
@@ -93,60 +109,35 @@ Ui.BarWidget {
     property var pressedSession
     onPressed: pressedSession = root.session
     onClicked: mouse => {
-      if (root.bar?.traySectionDragActive) return
-      if (mouse.button === (root.prefs.primaryAction === "panel" ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
-      else root.mediaService?.dispatch(pressedSession, mouse.button === Qt.MiddleButton ? "next" : "playPause")
+      if (root.bar?.traySectionDragActive || pressedSession?.id !== root.session?.id) return
+      if (mouse.button === Qt.MiddleButton) {
+        if (root.prefs.middleAction === "next") root.mediaService?.dispatch(pressedSession,"next")
+        else root.mediaService?.adjustVolume(0)
+      } else if (mouse.button === (root.prefs.primaryAction === "panel" ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
+      else root.mediaService?.dispatch(pressedSession,"playPause")
     }
-    onEntered: {
-      // The host tooltip owns its Text format. Strip markup delimiters.
-      if (root.session) root.bar?.showTooltip(root, root.session.label.replace(/</g, "‹").replace(/>/g, "›"))
-    }
+    onEntered: if (root.session) root.bar?.showTooltip(root,root.session.label.replace(/</g,"‹").replace(/>/g,"›"))
     onExited: root.bar?.hideTooltip(root)
-    onWheel: wheel => {
-      if (wheel.modifiers || root.prefs.wheelAction === "none" || !wheel.angleDelta.y) {
-        wheel.accepted = false
-        return
-      }
-      if (Math.abs(wheel.angleDelta.y) < 80 || wheelGuard.running) return
-      wheelGuard.start()
-      root.mediaService?.dispatch(root.session, wheel.angleDelta.y > 0 ? "previous" : "next")
+    onWheel: event => {
+      const dy = event.angleDelta.y || event.pixelDelta.y
+      event.accepted = !event.modifiers && !!dy && root.prefs.wheelAction !== "none"
+      if (event.accepted) root.wheel(dy)
     }
   }
-
-  component BarAction: Rubato.Label {
-    required property string action
-    Layout.preferredWidth: Style.space(20)
-    Layout.fillHeight: true
-    font.family: root.bar?.fontFamily ?? Style.font.family
-    color: root.bar?.barForeground ?? "transparent"
-    horizontalAlignment: Text.AlignHCenter
-    opacity: tap.containsMouse ? 0.65 : 1
-    Accessible.role: Accessible.Button
-    Accessible.name: catalog.t(action === "playPause" ? (root.session?.playing ? "pause" : "play") : action)
-    Accessible.onPressAction: root.mediaService?.dispatch(root.session, action)
-    MouseArea {
-      id: tap
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      hoverEnabled: true
-      property var targetRow
-      onPressed: targetRow = root.session
-      onClicked: root.mediaService?.dispatch(targetRow, parent.action)
-    }
-  }
-
   Translations { id: catalog; directory: Qt.resolvedUrl("i18n") }
-  RowLayout {
-    anchors.fill: parent
-    anchors.leftMargin: root.mode === "icon" ? 0 : Style.space(5)
-    anchors.rightMargin: anchors.leftMargin
-    spacing: Style.space(4)
+  Row {
+    anchors.centerIn: parent
+    spacing: Style.space(7)
     Rubato.Cover {
-      source: root.mediaService?.artwork.image ?? ""
-      accent: root.accent
-      visible: root.full || root.mode === "artwork"
-      Layout.preferredWidth: Math.min(root.barSize - (root.minimal ? 8 : 4), Style.space(20))
-      Layout.preferredHeight: Layout.preferredWidth
+      id: barCover
+      artwork: visible ? root.mediaService?.artwork ?? null : null
+      accent: tokens.accent
+      motion: tokens.motion
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.mode !== "icon" && root.budget >= Style.space(115)
+      width: Math.min(root.barSize,Style.space(19))
+      height: width
+      radius: Style.space(3)
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
@@ -155,40 +146,38 @@ Ui.BarWidget {
     }
     Rubato.Label {
       id: label
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      color: root.bar?.barForeground ?? "transparent"
-      font.family: root.minimal ? "sans-serif" : root.bar?.fontFamily ?? Style.font.family
-      font.weight: root.minimal ? Font.DemiBold : Font.Normal
-      horizontalAlignment: root.mode === "icon" ? Text.AlignHCenter : Text.AlignLeft
-      text: {
-        if (!root.session) return ""
-        const mark = root.session.playing ? "♫" : "Ⅱ"
-        if (root.mode === "icon") return mark
-        const text = root.minimal && root.session.title
-          ? [root.session.title, root.session.artist].filter(Boolean).join("  ·  ") : root.session.label
-        const showMark = !root.full && (!root.session.playing || root.mode === "compact" || root.preset === "native")
-        return (showMark ? mark + "  " : "") + (root.mediaService?.selection.pinned ? "◆ " : "") + text
-      }
+      anchors.verticalCenter: parent.verticalCenter
+      width: root.mode === "icon" ? root.barSize : Math.max(0,Math.min(implicitWidth,root.budget-
+        (barCover.visible ? barCover.width+parent.spacing : 0)-(transport.visible ? transport.width+parent.spacing : 0)-
+        (pin.visible ? pin.width+parent.spacing : 0)-Style.space(20)))
+      color: tokens.fg
+      font.family: tokens.family
+      font.pixelSize: Style.space(12)
+      font.bold: true
+      horizontalAlignment: Text.AlignHCenter
+      text: root.mode === "icon" ? (root.session?.playing ? "♫" : "Ⅱ") :
+        root.session?.title || root.session?.artist || root.session?.source || ""
       Accessible.name: root.session?.label ?? ""
     }
-    BarAction {
-      visible: root.full && !!root.mediaService?.allowed("previous")
-      action: "previous"
-      text: "󰒮"
+    Rubato.Glyph {
+      id: pin
+      anchors.verticalCenter: parent.verticalCenter
+      visible: !!root.mediaService?.selection.pinned && root.mode !== "icon"
+      name: "pin"
+      ink: tokens.accent
+      width: Style.space(13)
+      height: width
     }
-    BarAction {
-      visible: root.full && !!root.mediaService?.allowed("playPause")
-      action: "playPause"
-      text: root.session?.playing ? "󰏤" : "󰐊"
-    }
-    BarAction {
-      visible: root.full && !!root.mediaService?.allowed("next")
-      action: "next"
-      text: "󰒭"
+    Rubato.Transport {
+      id: transport
+      theme: tokens
+      strings: catalog
+      visible: root.full || root.mode === "compact"
+      bar: true
+      compact: !root.full
+      height: root.barSize
     }
   }
-
   Loader {
     id: popup
     active: false

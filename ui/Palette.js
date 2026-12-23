@@ -38,5 +38,27 @@ function accent(colors, background) {
       if (readableTint) break
     }
   }
+  // Quantization averages vivid colors with neutral pixels. Restore some
+  // chroma in muted swatches, retaining both the hue and text contrast.
+  if (best) {
+    const hi = Math.max(best.r,best.g,best.b), lo = Math.min(best.r,best.g,best.b)
+    if (hi-lo > 0.08 && hi-lo < 0.45) {
+      const pivot = (hi+lo)/2
+      const gain = Math.min(1.85,0.45/(hi-lo))
+      const channel = v => Math.min(1, Math.max(0,pivot+(v-pivot)*gain+(target===white ? 0.035 : -0.02)))
+      const vivid = {r:channel(best.r),g:channel(best.g),b:channel(best.b)}
+      if (contrast(vivid,background)>=4.5 && contrast(vivid,blend(background,vivid,0.24))>=4.5) return vivid
+    }
+  }
   return best
+}
+
+// The header sits over the wash. Keep the accent on controls unchanged.
+function headerInk(ink, surface, opacity) {
+  const end = luminance(surface) < 0.179 ? 1 : 0
+  for (let step = 0; step < 20; step++) {
+    const tone = blend(ink, {r:end,g:end,b:end}, step/20)
+    if (contrast(blend(surface,tone,opacity),surface) >= 4.8) return tone
+  }
+  return {r:end,g:end,b:end}
 }

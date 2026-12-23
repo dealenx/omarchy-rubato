@@ -1,109 +1,176 @@
 # Rubato
 
-A native Omarchy media controller for people who move between music, video
-and local players. Pick a session on one monitor and control it from another.
-Pin a paused player to keep its controls available while something else plays.
+![Rubato playing Northern Lines in the Omarchy bar](preview.png)
 
-**1.0.0-rc.3** · MIT · `io.github.nsumbadze.rubato`
+A media controller and mixer for the Omarchy bar. Keep Spotify pinned while
+you browse, hand playback over to a video, or turn down one application
+without touching the others.
 
-![Rubato on Jade Horse with fictional media and the fallback cover](preview.png)
+- **Players.** Pick which player the bar controls. Pin a paused player to
+  keep it there even when something else starts playing.
+- **Hand off.** Start the video first. Once the browser reports it's playing,
+  Rubato pauses the music.
+- **Mixer.** Adjust or mute individual PipeWire streams. Moving a muted
+  slider leaves it muted.
+- **Smart interruption.** Pause background music when another player starts.
+  Optionally resume it when the interruption ends. Off by default.
+- **Displays.** Use full controls at your desk and a compact label on the
+  laptop. Both bars control the same player.
+- **Appearance.** Fusion, Native or Minimal. Follow the Omarchy theme or
+  take colors from the cover.
 
-## Installation
+## Install
 
-Rubato targets the built-in Omarchy bar. The development baseline is Omarchy
-4.6.1, Quickshell 0.3.2, Qt 6.12.1, PipeWire 1.6.12 and WirePlumber 0.5.19.
-It needs a player that exports MPRIS. Some players, including mpv, may need
-their own MPRIS integration.
-
-Review the source first. Omarchy plugins run inside the desktop shell.
-Once the desired revision is on the upstream default branch, install it with
-Omarchy's plugin manager and choose the left bar section.
+**1.0.0-rc.3 is in testing.** This command installs the repository's default
+branch. It won't pick up an unpublished development build.
 
 ```sh
 omarchy plugin add https://github.com/nsumbadze/omarchy-rubato.git --enable
 ```
 
-The installer follows the remote repository. It cannot see unpublished
-working-tree changes. To check a development checkout without installing
-it, see [Testing](docs/testing.md).
+Choose a bar section when prompted. Rubato runs inside the Omarchy shell
+alongside the built-in media service. It leaves your media keys alone.
 
-Core playback and the mixer use the existing shell modules. Private file
-history requires `/usr/bin/python3`. Optional cover processing also uses
-Python GObject and GdkPixbuf 2.0. On Arch these are provided by `python`,
-`python-gobject` and `gdk-pixbuf2`. Missing or rejected covers use the
-built-in equalizer tile. No playerctl daemon, web API, account or extension
-is required.
+Developed on Omarchy 4.6.1 with the built-in bar. Start a player that
+exposes MPRIS, such as Spotify or VLC. Some players, including mpv, may
+need their own MPRIS integration.
 
-## Using Rubato
+Playback and the mixer use the shell's existing modules. On Arch, local
+history needs `python`. Covers also need `python-gobject` and `gdk-pixbuf2`.
+No Spotify credentials, browser extension or playerctl daemon required.
 
-| Gesture | Result |
-|---|---|
-| Left click the label | Play or pause |
-| Right click the label or left click the bar cover | Open or close the panel |
-| Middle click | Next track |
-| Scroll the label | Previous or next track |
-| Select a source | Change the control target without changing playback |
-| Pin | Keep the selected live player until unpinned or disconnected |
-| Drag the timeline | Preview locally and seek on release |
-| Click the output label | Open the per-stream mixer |
-| Click the cover in the player | Open Appearance and check cover permissions |
-| Gear | Open settings |
+## Use
 
-The bar collapses when no eligible player is available. Its layout adapts
-to logical screen width and the configured cap. Use **Bar → Use this display’s
-layout** to tune a busy screen separately. Vertical bars use an icon.
-Appearance offers Fusion, Native and Minimal. Choose **Appearance → Artwork →
-Spotify** to allow Spotify CDN covers and safe local files. Local restricts
-artwork to owned images under Music or Pictures. HTTPS also allows other
-public HTTPS hosts. Appearance shows cover status and offers retry on failure.
-Spotify images can be reused for seven days. Turn artwork off to access
-**Delete cached covers**. The panel shows only supported playback actions.
-The application button uses the player's own Raise action.
+**Right-click the track title** to open Rubato. Left-click to play or
+pause. The bar hides when there are no eligible players. You can still
+open settings with `omarchy-shell rubato settings`.
 
-Use Tab and Shift+Tab to navigate, Enter to activate, P to pin, M for the
-mixer and Escape to go back. Space activates the focused control or toggles
-playback on the playback page. Focus the timeline for Left/Right seek and
-Home/End. Use the source list's arrow keys and Enter to change players.
+| Gesture | Action |
+| --- | --- |
+| Click the cover in the bar | Open or close the panel |
+| Middle-click the bar widget | Mute the player, or skip to the next track if configured |
+| Scroll over the widget | Change tracks by default, optionally adjust player volume or do nothing |
+| Drag the timeline | Preview the position and seek on release |
+| Click the right timestamp | Switch between time remaining and total duration |
+| Click the cover in the panel | Open Appearance |
+| Swipe the cover sideways | Previous or next track, when enabled |
+| Click **…** | Open settings |
 
-## Shortcuts and IPC
+### Switch players
 
-Rubato coexists with Omarchy's media service. Stock media keys keep their
-existing target and can disagree with a Rubato pin. An optional Hyprland
-binding can run any of these commands. For example, bind an unused chord
-to `omarchy-shell rubato toggle`. To make hardware keys follow Rubato, replace
-the corresponding user-level media actions with the commands below, avoiding
-a second binding for the same key. Leave output volume and mute keys alone.
-Rubato does not edit bindings or claim the stock `media` IPC target.
+<p align="center">
+  <img src="docs/players.png" width="420" alt="Players drawer with Harmonic playing, Chromium paused and a button to play Chromium and pause Harmonic">
+</p>
 
-| Command after `omarchy-shell rubato` | Purpose |
-|---|---|
-| `toggle`, `settings` | Open the panel or settings, including settings with no player |
+Open **Players**. Click a row to select it without changing playback.
+The play or pause button beside a row controls just that player. Unpin
+before switching.
+
+To move from music to a tutorial in one click, choose **Play Chromium &
+pause Harmonic** in the example above. Rubato waits up to two seconds for
+each player to confirm its part. If either step times out, check both
+rows. Rubato won't retry the pause or automatically restart the music
+after a manual handoff.
+
+### Smart interruption
+
+Choose pause only or automatic resume under **… → More settings → Smart
+interruption**. For a browser, start playback from Rubato or choose **Play
+this instead** on a video that's already playing. Automatic triggering
+after sustained browser playback is optional. Ads, autoplay and background
+tabs can look the same as a video you started yourself.
+
+**Keep paused** cancels all pending resumes. **Resume now** starts the
+indicated player and cancels the rest. Changing the default output cancels
+automatic resume. Some headphone switches and manual actions are invisible
+to Rubato, so use pause only if unexpected speaker playback would be a
+problem. Avoid running a second audio focus manager.
+
+Automatic ducking is unavailable because a lowered stream volume can
+persist after a shell crash.
+
+## Keys
+
+These work while the panel has focus. Press **?** for the shortcut guide.
+
+| Key | Action |
+| --- | --- |
+| Tab / Shift+Tab, Space | Move focus and activate the focused button |
+| K | Play or pause |
+| Home / End | Jump to the start or end of the focused timeline |
+| ← / →, Shift+← / Shift+→ | Seek, or change tracks with Shift |
+| ↑ / ↓, M | Adjust or mute player volume when supported |
+| Shift+M | Toggle Mixer when enabled |
+| S, P | Toggle Players, pin or unpin |
+| 1–9 | Select a player |
+| Shift+1 / Shift+2 | Hand off to the first or second player |
+| Esc, B | Go back, or dismiss the focused panel with B |
+
+Player volume keys leave the system output alone. They stop increasing
+volume at 100%. If a player is already above 100%, volume down reduces
+it by five percentage points at a time.
+
+## Settings
+
+Open **…** for **Look** and **Controls**, or **More settings** for all options.
+
+- **Appearance.** Fusion is the default. Choose System to follow Omarchy.
+  Light and Dark affect Rubato alone. Choose Dynamic for artwork colors.
+- **Bar.** Set click actions and maximum width. Choose **Use this display’s
+  layout** to change one monitor. Vertical bars use an icon.
+- **Session priority.** Give a player priority or exclude an application.
+  **Show application** in More settings raises the selected player when supported.
+- **History and privacy.** Off by default. Keep it for the session or opt into a private
+  local file. Browsers are excluded by default. History stays on your machine.
+
+### Covers
+
+Click the cover or equalizer tile to see the current permission and retry
+a failed load. Remote covers are off by default.
+
+| Artwork | What Rubato can load |
+| --- | --- |
+| Off | Show the equalizer tile |
+| Local | Owned images under Music or Pictures and supported temporary Chrome or Chromium PNGs |
+| Spotify | Local images and Spotify cover URLs on `i.scdn.co` |
+| HTTPS | Local images and player-supplied covers on public HTTPS hosts |
+
+For Spotify, choose **Spotify** and confirm. For YouTube, the browser
+must provide a supported image. HTTPS lets a player direct requests to
+other hosts, which can learn your IP address and track choice.
+
+Spotify covers can be reused for seven days. Thumbnails may remain even
+with history off. Choose **Off → Delete cached covers** to clear them.
+See [Privacy and security](SECURITY.md) for file locations and safeguards.
+
+## Commands
+
+```sh
+omarchy-shell rubato toggle
+omarchy-shell rubato settings
+omarchy-shell rubato status
+```
+
+| After `omarchy-shell rubato` | Action |
+| --- | --- |
+| `toggle`, `settings` | Toggle the panel or open settings |
 | `playPause`, `play`, `pause`, `previous`, `next` | Control the selected player |
-| `sourceNext`, `sourcePrevious`, `togglePin` | Manage the target |
-| `cancelInterruption` | Forget automatic claims without starting playback |
-| `status` | Return discovered, playing and paused counts only |
+| `sourceNext`, `sourcePrevious`, `togglePin` | Switch players or toggle the pin |
+| `cancelInterruption` | Cancel pending resumes without starting playback |
+| `artworkStatus` | Show cover status without URLs, paths or metadata |
+| `status` | Count discovered, playing and paused sessions |
 
-## Interruption and privacy
-
-**Smart interruption, remote artwork and history start off.** Pause-only
-and guarded resume are opt-in. For a recognized browser, start the source
-in Rubato or choose **Play this instead** on an already playing browser.
-The sustained-playback option requires confirmation because autoplay, ads
-and background video can appear identical to deliberate playback.
-
-Use **Keep paused** to cancel restoration. With more than one held source,
-this cancels all claims. **Resume now** starts the indicated source and
-cancels other claims. Avoid running a second focus manager. Default sink
-changes cancel restoration. Some device port changes and manual actions are
-invisible to MPRIS and PipeWire. Use pause-only when unexpected speaker
-playback would be disruptive. Automatic ducking is unavailable in this build
-because stream volume may persist across shell crashes.
-
-Private history supports session-only recording and an optional local file.
-Browser sessions are excluded by default. See [Privacy and security](SECURITY.md)
-for storage, deletion and network details.
+Stock media keys can target a different player from the one you've pinned.
+Bind an unused Hyprland shortcut to `omarchy-shell rubato toggle` to open
+the panel. To have media keys follow the pin, replace the corresponding
+user bindings instead of adding duplicates. Leave system volume and mute
+bindings alone.
 
 ## Update or remove
+
+For a standard installation, run just the command you need. Disabling
+can remove inline preferences. Clear history and cached covers in Rubato
+before removal if you want those files deleted too.
 
 ```sh
 omarchy plugin update io.github.nsumbadze.rubato
@@ -111,10 +178,20 @@ omarchy plugin disable io.github.nsumbadze.rubato
 omarchy plugin remove io.github.nsumbadze.rubato
 ```
 
-These are independent operations. Disable can remove inline preferences.
-Clear history before removing if you want it deleted. Omarchy's plugin
-manager does not manage Rubato's private state or cover cache.
+## Development
 
-[Architecture and compatibility](docs/architecture.md) ·
-[Testing and release checks](docs/testing.md) ·
-[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+```sh
+node --test tests/*.test.mjs
+/usr/bin/python3 -B tests/private_io_test.py
+bash tests/lint.sh
+bash tests/smoke.sh
+```
+
+See [Testing](docs/testing.md) for isolated QML renders, MPRIS and
+PipeWire tests, performance measurements and open release checks.
+[Architecture](docs/architecture.md) covers the shared service and
+player selection. [Contributing](CONTRIBUTING.md) explains how to submit changes.
+
+## License
+
+[MIT](LICENSE)
