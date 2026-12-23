@@ -11,6 +11,10 @@ jobs:
           persist-credentials: false
       - name: Policy, package and display tests
         run: node --test tests/*.test.mjs
+      - name: Install the image decoder used by the artwork tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3-gi gir1.2-gdkpixbuf-2.0
       - name: History and artwork boundaries
         run: /usr/bin/python3 -B tests/private_io_test.py
       - name: Check test harness syntax
