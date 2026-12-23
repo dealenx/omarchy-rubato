@@ -1,23 +1,30 @@
 # Rubato
 
-![Rubato playing Northern Lines in the Omarchy bar](preview.png)
+**A media controller and mixer for the Omarchy bar.**
 
-A media controller and mixer for the Omarchy bar. Keep Spotify pinned while
-you browse, hand playback over to a video, or turn down one application
-without touching the others.
+![Rubato playing Northern Lines, with its panel open below the Omarchy bar](preview.png)
+
+Keep Spotify pinned while you browse, hand playback over to a video, or turn
+down one application without touching the others.
 
 - **Players.** Pick which player the bar controls. Pin a paused player to
   keep it there even when something else starts playing.
-- **Hand off.** Start the video first. Once the browser reports it's playing,
-  Rubato pauses the music.
-- **Mixer.** Adjust or mute individual PipeWire streams. Moving a muted
-  slider leaves it muted.
-- **Smart interruption.** Pause background music when another player starts.
-  Optionally resume it when the interruption ends. Off by default.
-- **Displays.** Use full controls at your desk and a compact label on the
-  laptop. Both bars control the same player.
-- **Appearance.** Fusion, Native or Minimal. Follow the Omarchy theme or
-  take colors from the cover.
+- **Hand off.** Move from music to a video in one click. Rubato pauses the
+  music only after the video reports it's playing.
+- **Mixer.** Adjust or mute individual PipeWire streams.
+- **Smart interruption.** Pause background music when another player starts,
+  and optionally resume it afterwards. Off by default.
+- **Displays.** Use full controls at your desk and an icon on the laptop.
+  Both bars control the same player.
+- **Private.** No account, telemetry or browser extension. History and
+  remote covers are off until you allow them.
+
+### Three styles
+
+![The Fusion, Native and Minimal styles side by side](docs/styles.png)
+
+Fusion, Native and Minimal follow your Omarchy theme, or take their colors
+from the cover.
 
 ## Install
 
@@ -41,12 +48,15 @@ No Spotify credentials, browser extension or playerctl daemon required.
 
 ## Use
 
-**Right-click the track title** to open Rubato. Left-click to play or
-pause. The bar hides when there are no eligible players. You can still
-open settings with `omarchy-shell rubato settings`.
+**Click the cover in the bar** to open Rubato. With the icon or the
+title-and-play-button size, click anywhere outside the play button. The bar
+hides when there are no eligible players. You can still open settings with
+`omarchy-shell rubato settings`.
 
 | Gesture | Action |
 | --- | --- |
+| Click the title | Play or pause. In the icon and compact sizes, open or close the panel |
+| Right-click | The opposite of a left click |
 | Click the cover in the bar | Open or close the panel |
 | Middle-click the bar widget | Mute the player, or skip to the next track if configured |
 | Scroll over the widget | Change tracks by default, optionally adjust player volume or do nothing |
@@ -74,8 +84,7 @@ after a manual handoff.
 
 ### Smart interruption
 
-Choose pause only or automatic resume under **… → More settings → Smart
-interruption**. For a browser, start playback from Rubato or choose **Play
+Choose pause only or automatic resume under **… → Smart interruption**. For a browser, start playback from Rubato or choose **Play
 this instead** on a video that's already playing. Automatic triggering
 after sustained browser playback is optional. Ads, autoplay and background
 tabs can look the same as a video you started yourself.
@@ -112,16 +121,24 @@ it by five percentage points at a time.
 
 ## Settings
 
-Open **…** for **Look** and **Controls**, or **More settings** for all options.
+<p align="center">
+  <img src="docs/settings.png" width="760" alt="The settings menu next to the Appearance page">
+</p>
 
-- **Appearance.** Fusion is the default. Choose System to follow Omarchy.
-  Light and Dark affect Rubato alone. Choose Dynamic for artwork colors.
-- **Bar.** Set click actions and maximum width. Choose **Use this display’s
-  layout** to change one monitor. Vertical bars use an icon.
+Open **…** and pick a page. Changes apply immediately.
+
+- **Appearance.** Choose a style, theme and colors. Light and Dark affect
+  the panel alone. The bar always matches Omarchy.
+- **Bar.** Choose what the bar shows and what the mouse does. One display
+  can have its own layout. The widget never takes more than a seventh of
+  the display, and vertical bars use an icon.
+- **Playback.** Follow new playback or stay on your choice, set the seek
+  step and show or hide the mixer.
 - **Session priority.** Give a player priority or exclude an application.
-  **Show application** in More settings raises the selected player when supported.
-- **History and privacy.** Off by default. Keep it for the session or opt into a private
-  local file. Browsers are excluded by default. History stays on your machine.
+- **Smart interruption.** Pause and resume rules.
+- **History and privacy.** Off by default. Keep history until restart or opt
+  into a private local file. Browsers are excluded by default. History stays
+  on your machine.
 
 ### Covers
 

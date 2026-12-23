@@ -73,7 +73,7 @@ bash tests/smoke.sh --benchmark 30
 - Host mode runs installed plugins/bar/Bar.qml, services/BarWidgetRegistry.qml
   and services/PluginShellApi.qml in headless Sway with a temporary home.
   It checks clock stability with a fixed center fixture, popup loading on
-  all four edges, lock, removal while open, re-registration and empty
+  all four edges, settings published one write late, lock, removal while open, re-registration and empty
   collapse. Settings IPC must recover an excluded last player and dismiss
   an active mixer. The host callbacks and settings storage are in memory.
 - The panel test requires Sway, grim and a headless wlroots backend.
@@ -85,6 +85,10 @@ bash tests/smoke.sh --benchmark 30
   cached files. Use wide for 16:9 artwork or rounded for an OpenGL mask
   check with Mesa software rendering. The standard Qt software renderer
   displays the image without a mask.
+  Prefix a page with shot- to capture documentation images, for example
+  `--panel /tmp/player.png shot-player`. Pages include player, players and
+  any settings page. A fourth argument selects a style. These use a fictional
+  library, the generated tests/cover.png and Mesa software rendering.
   Other screenshot arguments include native, minimal, settings, privacy,
   interruption and mixer. Missing Hyprland and desktop portal messages are
   expected in isolation. QML warnings and errors fail the run.

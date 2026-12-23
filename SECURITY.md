@@ -78,7 +78,9 @@ retention on read and append. The panel displays the latest 50 entries.
 A disabled plugin does not schedule cleanup.
 
 Turning recording off leaves saved records intact. Use History and privacy
-to clear all data or remove the current application's records in local mode.
-Clear all also removes the private file when session scope is selected.
+to clear all data or remove the current application's records. Both also
+apply to a private file left from an earlier choice of storage. Interrupted
+writes can leave a temporary file in the same private directory. Rubato
+removes these on a later write and whenever you clear history or covers.
 For malformed data the helper fails closed. Clear the file explicitly to
 recover. There is no sync, remote export or background indexing.

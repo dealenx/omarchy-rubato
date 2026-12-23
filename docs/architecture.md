@@ -79,6 +79,11 @@ share the same QML control tree.
 
 ## Preferences and optional workers
 
+Omarchy can publish barConfig to plugins one write late, while the bar
+hands its widgets the current entry. The service therefore reads settings
+from a registered widget and falls back to barConfig. Building an edit on
+the late copy would lose the previous change.
+
 The service reads its inline entry, validates schema 1 and merges individual
 edits before calling updateEntryInline. Unversioned entries use defaults
 for absent fields. Future schemas disable edits and automation. Worker
