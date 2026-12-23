@@ -24,15 +24,18 @@ Ui.BarWidget {
   readonly property int budget: Math.min(Style.space(Math.max(32, Math.min(480, Number(geometry.maxWidth) || 260))),
     Math.floor((window?.screen?.width || 1920) / 7))
   readonly property string mode: Model.mode(prefs.compactBar && geometry.mode !== "icon" ? "compact" : geometry.mode, budget / Style.space(100) * 100, vertical)
+  // Without a title to click, or with a play button beside it, a plain click
+  // opens the panel. The other button always does the opposite.
+  readonly property bool clickOpens: prefs.primaryAction === "panel"
+    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
-  readonly property bool minimal: preset === "minimal"
-  readonly property bool fusion: preset === "fusion"
-  Rubato.Tokens { id: tokens; service: root.mediaService }
+  Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true; barInk: root.bar?.barForeground ?? "transparent" }
   readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property alias coverItem: barCover
   readonly property alias labelItem: label
+  readonly property alias playItem: transport.playItem
   readonly property alias panel: popup.item
   property bool popoutSwitchClosing: false
 
@@ -78,8 +81,9 @@ Ui.BarWidget {
     anchors.centerIn: parent
     width: root.width
     height: Math.min(root.height,Style.space(35))
-    radius: root.minimal ? height/2 : root.fusion ? Style.space(8) : 0
-    color: hit.containsMouse ? Qt.tint(tokens.bg,tokens.soft) : tokens.bg
+    radius: tokens.corner(8)
+    // Like other Omarchy widgets, sit directly on the bar until hovered.
+    color: hit.containsMouse ? tokens.hover : Qt.alpha(tokens.hover,0)
     Behavior on color { ColorAnimation { duration: tokens.feedback } }
   }
 
@@ -106,15 +110,20 @@ Ui.BarWidget {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
+    // Omarchy's bar can take the left press and pass on only the click.
+    // Without a press of our own, act on the player shown now.
     property var pressedSession
     onPressed: pressedSession = root.session
+    onCanceled: pressedSession = undefined
     onClicked: mouse => {
-      if (root.bar?.traySectionDragActive || pressedSession?.id !== root.session?.id) return
+      const captured = pressedSession === undefined ? root.session : pressedSession
+      pressedSession = undefined
+      if (root.bar?.traySectionDragActive || captured?.id !== root.session?.id) return
       if (mouse.button === Qt.MiddleButton) {
-        if (root.prefs.middleAction === "next") root.mediaService?.dispatch(pressedSession,"next")
+        if (root.prefs.middleAction === "next") root.mediaService?.dispatch(captured,"next")
         else root.mediaService?.adjustVolume(0)
-      } else if (mouse.button === (root.prefs.primaryAction === "panel" ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
-      else root.mediaService?.dispatch(pressedSession,"playPause")
+      } else if (mouse.button === (root.clickOpens ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
+      else root.mediaService?.dispatch(captured,"playPause")
     }
     onEntered: if (root.session) root.bar?.showTooltip(root,root.session.label.replace(/</g,"‹").replace(/>/g,"›"))
     onExited: root.bar?.hideTooltip(root)
@@ -137,17 +146,26 @@ Ui.BarWidget {
       visible: root.mode !== "icon" && root.budget >= Style.space(115)
       width: Math.min(root.barSize,Style.space(19))
       height: width
-      radius: Style.space(3)
+      radius: tokens.corner(3)
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onClicked: root.togglePanel()
       }
     }
+    Rubato.Glyph {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.mode === "icon"
+      name: "wave"
+      ink: root.session?.playing ? tokens.accent : tokens.dim
+      width: Style.space(16)
+      height: width
+    }
     Rubato.Label {
       id: label
+      visible: root.mode !== "icon"
       anchors.verticalCenter: parent.verticalCenter
-      width: root.mode === "icon" ? root.barSize : Math.max(0,Math.min(implicitWidth,root.budget-
+      width: Math.max(0,Math.min(implicitWidth,root.budget-
         (barCover.visible ? barCover.width+parent.spacing : 0)-(transport.visible ? transport.width+parent.spacing : 0)-
         (pin.visible ? pin.width+parent.spacing : 0)-Style.space(20)))
       color: tokens.fg
@@ -155,8 +173,7 @@ Ui.BarWidget {
       font.pixelSize: Style.space(12)
       font.bold: true
       horizontalAlignment: Text.AlignHCenter
-      text: root.mode === "icon" ? (root.session?.playing ? "♫" : "Ⅱ") :
-        root.session?.title || root.session?.artist || root.session?.source || ""
+      text: root.mode === "icon" ? "" : root.session?.title || root.session?.artist || root.session?.source || ""
       Accessible.name: root.session?.label ?? ""
     }
     Rubato.Glyph {

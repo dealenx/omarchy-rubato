@@ -48,6 +48,7 @@ Item {
     }
   }
   Label {
+    font.family: root.theme.family
     y: Style.space(17)
     height: Style.space(22)
     color: root.theme.dim
@@ -60,7 +61,6 @@ Item {
     height: Style.space(22)
     anchors.right: parent.right
     pad: 0
-    mono: true
     ink: theme.dim
     textSize: Style.space(11)
     property bool remaining: root.service?.prefs.playback.remaining ?? true
@@ -73,10 +73,11 @@ Item {
     color: root.theme.bg
     width: tip.implicitWidth + Style.space(12)
     height: tip.implicitHeight + Style.space(8)
-    radius: Style.space(4)
+    radius: root.theme.corner(4)
     y: -height
     x: Math.max(0, Math.min(parent.width-width, slider.cursorX-width/2))
     Label {
+      font.family: root.theme.family
       id: tip
       font.pixelSize: Style.space(11)
       color: root.theme.fg

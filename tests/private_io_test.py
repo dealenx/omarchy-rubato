@@ -33,6 +33,15 @@ class PrivateTest(unittest.TestCase):
             return json.loads(result.stdout)
         self.assertEqual(result.stdout, "")
 
+    def test_missing_decoder(self):
+        class Gi:
+            @staticmethod
+            def require_version(*_):
+                raise ValueError("Namespace GdkPixbuf not available")
+        with patch.dict("sys.modules", gi=Gi):
+            with self.assertRaises(ImportError):
+                io.raster(b"")
+
     def test_private_storage(self):
         row = dict(app="sample", title="Track", artist="Artist", at=int(time.time()))
         self.assertEqual(self.run_helper(operation="append", days=1, add=row), [row])
@@ -42,6 +51,18 @@ class PrivateTest(unittest.TestCase):
         self.assertEqual(self.run_helper(operation="remove", days=1, remove="sample"), [])
         self.run_helper(operation="append", days=1, add=dict(row, at=0))
         self.assertEqual(self.run_helper(operation="read", days=1), [])
+        # Files left by a killed helper contain private data too.
+        partial = path.with_name(".rubato-killed")
+        partial.write_text("private")
+        self.run_helper(operation="append", days=1, add=row)
+        self.assertTrue(partial.exists(), "a recent file may belong to a running helper")
+        os.utime(partial, (1, 1))
+        self.run_helper(operation="append", days=1, add=row)
+        self.assertFalse(partial.exists())
+        legacy = path.with_name("tmpab12cd_9")
+        legacy.write_text("private")
+        self.assertEqual(self.run_helper(operation="clear", days=1), [])
+        self.assertFalse(legacy.exists())
         path.write_text("{")
         self.run_helper(False, operation="read", days=1)
         self.assertEqual(path.read_text(), "{")

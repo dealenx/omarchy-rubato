@@ -249,3 +249,13 @@ test("manual transfer isolates the pair and cannot mutate the prior ledger", () 
   assert.equal(next.expectPlay[2].row,true)
   assert.equal(next.expectPlay[3].expiry,1000)
 })
+
+test("Fusion shows music covers whole and video thumbnails as a banner", () => {
+  assert.equal(model.banner("auto",true,1,"Album"),false)
+  assert.equal(model.banner("auto",true,1,""),false)
+  assert.equal(model.banner("auto",true,16/9,""),true)
+  assert.equal(model.banner("auto",false,1,"Album"),false)
+  assert.equal(model.banner("auto",false,1,""),true)
+  assert.equal(model.banner("tile",true,16/9,""),false)
+  assert.equal(model.banner("banner",true,1,"Album"),true)
+})

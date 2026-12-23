@@ -113,6 +113,13 @@ if sys.argv[2] == "profile":
     cover.savev(sys.argv[1].replace("album.png","other.png"),"png",[],[])
 ART
       ;;
+    shot-*)
+      export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
+      mkdir -p "$HOME/Music" "$XDG_CONFIG_HOME"
+      cp tests/cover.png "$HOME/Music/album.png"
+      printf 'output * mode 3200x1800 scale 2\n' > "$work/sway.conf"
+      unset QT_QUICK_BACKEND
+      export QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 ;;
     players-small)
       printf 'output * mode 800x400\n' > "$work/sway.conf" ;;
     preview)
@@ -123,7 +130,10 @@ ART
   for _ in {1..100}; do [[ -S "$work/wayland-1" ]] && break; sleep 0.05; done
   [[ -S "$work/wayland-1" ]] || { cat "$work/sway.log"; exit 1; }
   export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland RUBATO_PANEL=1
-  export RUBATO_PAGE=${3:-}
+  export RUBATO_PAGE=${3:-} RUBATO_SHOT=
+  if [[ $RUBATO_PAGE == shot-* ]]; then
+    export RUBATO_PAGE=${RUBATO_PAGE#shot-} RUBATO_SHOT=${4:-1}
+  fi
   if [[ $RUBATO_PAGE == hotplug ]]; then
     socket="$work/sway-ipc.$UID.$compositor.sock"
     [[ -S "$socket" ]] || exit 2
@@ -142,7 +152,7 @@ ART
     hotplug=$!
   fi
   if [[ -n ${RUBATO_CAPTURE:-} ]]; then
-    (sleep 2; grim "$RUBATO_CAPTURE") &
+    (sleep "$([[ -n $RUBATO_SHOT ]] && echo 5 || echo 2)"; grim "$RUBATO_CAPTURE") &
   fi
 fi
 if [[ ${1:-} == --disk ]]; then

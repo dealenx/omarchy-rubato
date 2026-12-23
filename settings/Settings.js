@@ -33,6 +33,7 @@ function validate(raw) {
       motion: s.appearance?.motion !== false,
       themeMode: choice(s.appearance?.themeMode, ["system", "light", "dark"]),
       preset: choice(s.appearance?.preset, ["fusion", "native", "minimal"]),
+      coverLayout: choice(s.appearance?.coverLayout, ["auto", "tile", "banner"]),
       colorMode: choice(s.appearance?.colorMode, ["theme", "dynamic"]),
       artworkAccent: s.appearance?.artworkAccent === true,
       artworkPolicy: choice(s.appearance?.artworkPolicy, ["local-safe", "off", "spotify"])
@@ -42,7 +43,7 @@ function validate(raw) {
       wheelAction: choice(s.bar?.wheelAction, ["track", "none", "volume"]),
       middleAction: choice(s.bar?.middleAction, ["mute", "next"]),
       compactBar: s.bar?.compactBar === true,
-      primaryAction: choice(s.bar?.primaryAction, ["playPause", "panel"])
+      primaryAction: choice(s.bar?.primaryAction, ["auto", "playPause", "panel"])
     }),
     playback: {
       follow: s.playback?.follow !== false,

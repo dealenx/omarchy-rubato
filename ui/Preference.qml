@@ -12,8 +12,12 @@ Item {
   property var format: v => String(v)
   signal edited(var next)
   readonly property bool toggle: typeof value === "boolean"
-  implicitHeight: Style.space(35)
-  width: parent.width
+  implicitHeight: Style.space(38)
+  opacity: enabled ? 1 : 0.4
+  width: parent?.width ?? 0
+  // Fit the widest choice so neither the control nor its menu is cut short.
+  readonly property real widest: Math.ceil(Math.max(0, ...choices.map(v => metrics.advanceWidth(format(v)))))
+  FontMetrics { id: metrics; font: display.font }
   Label {
     anchors.left: parent.left
     anchors.right: row.toggle ? pill.left : selector.left
@@ -28,11 +32,10 @@ Item {
     id: pill
     visible: row.toggle
     anchors.right: parent.right
-    anchors.rightMargin: Style.space(3)
     anchors.verticalCenter: parent.verticalCenter
     width: Style.space(32)
     height: Style.space(18)
-    radius: height/2
+    radius: row.theme.round ? height/2 : 0
     color: row.value ? row.theme.accent : row.theme.line
     border.width: click.activeFocus || hit.containsMouse ? 1 : 0
     border.color: row.theme.fg
@@ -40,7 +43,7 @@ Item {
     Rectangle {
       width: Style.space(12)
       height: width
-      radius: width/2
+      radius: row.theme.round ? width/2 : 0
       x: Style.space(row.value ? 17 : 3)
       anchors.verticalCenter: parent.verticalCenter
       color: row.value ? row.theme.bg : row.theme.fg
@@ -71,12 +74,12 @@ Item {
     visible: !row.toggle
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
-    width: Math.min(row.width*0.52,Math.max(Style.space(55),display.implicitWidth+Style.space(31)))
+    width: Math.min(row.width*0.6,Math.max(Style.space(55),row.widest+Style.space(33)))
     height: Style.space(28)
     Accessible.name: row.title
     model: row.choices
-    leftPadding: Style.space(6)
-    rightPadding: Style.space(16)
+    leftPadding: Style.space(mirrored ? 21 : 9)
+    rightPadding: Style.space(mirrored ? 9 : 21)
     currentIndex: row.choices.indexOf(row.value)
     onActivated: index => row.edited(row.choices[index])
     contentItem: Label {
@@ -85,24 +88,26 @@ Item {
       font.family: row.theme.family
       text: row.toggle ? "" : row.format(row.value)
     }
-    indicator: Label {
-      text: "⌄"
-      x: selector.width-width-Style.space(6)
+    indicator: Glyph {
+      name: "down"
+      width: Style.space(10)
+      height: width
+      x: selector.mirrored ? Style.space(7) : selector.width-width-Style.space(7)
       anchors.verticalCenter: parent.verticalCenter
-      color: row.theme.fg
+      ink: row.theme.dim
     }
     background: Rectangle {
-      radius: Style.space(7)
-      color: selector.hovered ? row.theme.soft : "transparent"
+      radius: row.theme.corner(7)
+      color: selector.hovered ? row.theme.hover : row.theme.soft
       border.color: selector.activeFocus ? row.theme.accent : row.theme.line
     }
     popup: Controls.Popup {
       width: selector.width
-      implicitHeight: Math.min(Style.space(150),list.contentHeight+4)
+      implicitHeight: Math.min(Style.space(200),list.contentHeight+4)
       padding: 2
       margins: 6
       y: selector.height
-      background: Rectangle { color: row.theme.bg; radius: 6; border.color: row.theme.line }
+      background: Rectangle { color: row.theme.bg; radius: row.theme.corner(7); border.color: row.theme.frameColor }
       contentItem: ListView {
         id: list
         clip: true
@@ -117,12 +122,14 @@ Item {
       required property var modelData
       width: selector.width-4
       height: Style.space(28)
+      leftPadding: Style.space(7)
+      rightPadding: Style.space(7)
       contentItem: Label {
         font.family: row.theme.family
-        color: row.theme.fg
+        color: selector.currentIndex === option.index ? row.theme.accent : row.theme.fg
         text: row.format(option.modelData)
       }
-      background: Rectangle { color: selector.highlightedIndex === option.index ? row.theme.soft : "transparent" }
+      background: Rectangle { radius: row.theme.corner(5); color: selector.highlightedIndex === option.index ? row.theme.hover : "transparent" }
     }
   }
 }

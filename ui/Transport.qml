@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Quickshell.Services.Mpris
 import qs.Commons
 
@@ -14,6 +13,7 @@ Item {
   readonly property var player: session?.player
   property bool bar: false
   property bool compact: false
+  readonly property alias playItem: centerButton
   property int spacing: Style.space(bar ? 3 : theme.nativeStyle ? 7 : 15)
   component Action: ActionButton {
     id: control
@@ -27,30 +27,23 @@ Item {
     width: row.bar ? Style.space(21) : main ? theme.button : Style.space(32)
     height: row.bar ? Math.min(row.height,Style.space(26)) : width
     anchors.verticalCenter: parent.verticalCenter
-    radius: primary ? (theme.nativeStyle ? Style.space(2) : width/2) : Style.space(theme.nativeStyle ? 2 : 7)
+    radius: theme.corner(primary ? 15 : 7)
     size: Style.space(row.bar ? 13 : main ? 19 : 18)
     marker: !row.bar
     primary: main && !row.bar
     hoverAccent: !main
-    fill: primary ? (theme.minimal ? theme.fg : theme.accent) : selected ? theme.soft : "transparent"
-    ink: primary ? theme.bg : (main && !row.compact) || selected ? theme.accent : action === "repeat" || action === "shuffle" ? theme.dim : theme.fg
+    outline: primary && theme.nativeStyle ? theme.accent : "transparent"
+    fill: primary ? (theme.fusion ? theme.accent : theme.raised) : selected ? theme.soft : "transparent"
+    ink: primary ? (theme.fusion ? theme.bg : theme.accent) : (main && !row.compact) || selected ? theme.accent : action === "repeat" || action === "shuffle" ? theme.dim : theme.fg
     icon: main ? (row.session?.playing ? "pause" : "play") : action
     hint: row.strings.t(icon)
     onPressed: target = row.session
-    onClicked: row.service?.dispatch(target,action)
-  }
-  RectangularShadow {
-    x: centerButton.x
-    y: centerButton.y
-    width: centerButton.width
-    height: centerButton.height
-    visible: !row.bar && GraphicsInfo.api !== GraphicsInfo.Software
-    radius: centerButton.radius
-    color: "#11000000"
-    blur: Style.space(12)
-    offset: Qt.vector2d(0,Style.space(4))
-    cached: true
-    z: -1
+    // The bar may deliver a click without its press. See BarWidget.
+    onClicked: {
+      const captured = target === undefined ? row.session : target
+      target = undefined
+      row.service?.dispatch(captured,action)
+    }
   }
   Row {
     id: buttons

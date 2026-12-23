@@ -21,6 +21,7 @@ MIB = 1024 * 1024
 SPOTIFY_COVER = re.compile(r"https://i\.scdn\.co/image/[0-9a-fA-F]{40}")
 CACHE_FILE = re.compile(r"(?:[a-f0-9]{64}-)?[a-f0-9]{64}\.png")
 BROWSER_FILE = re.compile(r"/tmp/\.(?:com\.google\.Chrome|org\.chromium\.Chromium)\.[A-Za-z0-9]{6}")
+PARTIAL_FILE = re.compile(r"\.rubato-.+|tmp[a-z0-9_]{8}")
 CACHE_TTL = 7 * 86400
 
 
@@ -37,8 +38,20 @@ def directory(kind):
     return path
 
 
+def sweep(folder, age=60):
+    # A canceled or timed out helper cannot run its own cleanup.
+    for path in folder.iterdir():
+        if PARTIAL_FILE.fullmatch(path.name):
+            try:
+                if time.time() - path.lstat().st_mtime >= age:
+                    path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                continue
+
+
 def atomic(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+    sweep(path.parent)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".rubato-", delete=False) as output:
         try:
             output.write(data)
             output.flush()
@@ -65,6 +78,7 @@ def history(request):
     path = directory("STATE") / "history.json"
     if request["operation"] == "clear":
         path.unlink(missing_ok=True)
+        sweep(path.parent, 0)
         return []
     try:
         data = json.loads(read_regular(path, 2 * MIB))
@@ -224,7 +238,11 @@ def image_format(data):
 
 def raster(data):
     import gi
-    gi.require_version("GdkPixbuf", "2.0")
+    try:
+        gi.require_version("GdkPixbuf", "2.0")
+    except ValueError as error:
+        # PyGObject is present, but the GdkPixbuf typelib is not.
+        raise ImportError() from error
     from gi.repository import GdkPixbuf
 
     kind = image_format(data)
@@ -256,8 +274,10 @@ def thumbnails(folder):
 
 
 def clear_covers():
-    for path in thumbnails(directory("CACHE")):
+    folder = directory("CACHE")
+    for path in thumbnails(folder):
         path.unlink(missing_ok=True)
+    sweep(folder, 0)
     return True
 
 

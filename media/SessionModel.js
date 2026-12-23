@@ -78,6 +78,13 @@ function mode(requested, width, vertical) {
   return "full"
 }
 
+// Fusion shows wide video thumbnails as a banner and album covers whole.
+// Before a cover loads, an album name is the best sign of music.
+function banner(layout, ready, aspect, album) {
+  if (layout !== "auto") return layout === "banner"
+  return ready ? aspect >= 1.3 : !album
+}
+
 function application(player) {
   const bus = player.dbusName.replace(/^org\.mpris\.MediaPlayer2\./i, "")
   const app = (clean(player.desktopEntry) || bus.split(".")[0]).toLowerCase()

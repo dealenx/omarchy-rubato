@@ -53,6 +53,7 @@ ShellRoot {
     barSize: 28
     barForeground: "white"
   }
+  property bool failedJob: false
   Item { id: host }
   property var surface: null
   property var otherSurface: null
@@ -61,6 +62,15 @@ ShellRoot {
     interval: 300
     onTriggered: {
       root.check(root.first.session.playing && root.second.session.source === "sampleB", "D-Bus update")
+      console.log("RUBATO_PASS")
+      Qt.quit()
+    }
+  }
+  Timer {
+    id: lateChecks
+    interval: 300
+    onTriggered: {
+      root.check(root.failedJob, "a helper that cannot start reports failure")
       console.log("RUBATO_PASS")
       Qt.quit()
     }
@@ -90,17 +100,30 @@ ShellRoot {
     check(Math.abs(fixture.volume-0.7)<0.001,"wheel on real widget")
     input.mouseClick(first,40,10,Qt.MiddleButton,0,1)
     check(fixture.volume===0,"middle mute")
+    first.close()
+    for (const mode of ["icon","compact"]) {
+      service.update("bar","mode",mode)
+      const state = fixture.playbackState
+      input.mouseClick(first,4,14,Qt.LeftButton,0,1)
+      check(first.opened && fixture.playbackState===state,mode+" click opens the panel")
+      input.mouseClick(first,4,14,Qt.RightButton,0,1)
+      check(first.opened && fixture.playbackState!==state,mode+" right click toggles playback")
+      fixture.playbackState = state
+      first.close()
+    }
+    service.update("bar","mode","adaptive")
+    first.open()
     view.forceActiveFocus()
     input.keyClick(Qt.Key_M,0,1)
     check(Math.abs(fixture.volume-0.7)<0.001,"keyboard unmute")
     input.keyClick(Qt.Key_Tab,0,1)
     check(view.header.metadataFocused,"Tab to metadata")
     input.keyClick(Qt.Key_Question,0,1)
-    check(view.settingsPage?.tab==="shortcuts","open help with focused key")
+    check(view.settingsPage?.page==="shortcuts","open help with focused key")
     input.keyClick(Qt.Key_Escape,0,1)
     check(!view.configuring && first.opened,"Escape backs out")
     view.configuring=true
-    view.settingsPage.tab="controls"
+    view.settingsPage.page="playback"
     view.settingsPage.write("appearance","themeMode","light")
     check(view.visuals.light,"local light theme")
     view.settingsPage.write("appearance","themeMode","dark")
@@ -139,6 +162,7 @@ ShellRoot {
         root.check(root.service.artwork.status === "coverReady", "Qt confirmed the loaded thumbnail")
         root.check(header.landscape === (page === "wide"), "thumbnail shape")
         if (page === "wide") root.check(Math.abs(header.coverItem.width / header.coverItem.height - 16/9) < 0.03, "landscape ratio")
+        // Fusion keeps soft corners even when Hyprland uses square ones.
         if (page === "rounded") root.check(header.coverItem.rounded, "rounded GPU cover")
         const art = root.service.artwork
         root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
@@ -276,7 +300,7 @@ ShellRoot {
       console.log("RUBATO_COUNTS", ipc.output)
       if (Quickshell.env("RUBATO_LIVE_COVERS") === "1") {
         liveCovers.panel = root.load("ui/MediaPanel.qml", host, {
-          service: root.service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
+          service: root.service, strings: {tn: k => k, t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
           showing: true, width: 340
         })
         liveCovers.start()
@@ -321,14 +345,21 @@ ShellRoot {
             root.second.parent = root.otherSurface.contentItem
           }
           root.first.parent = root.surface.contentItem
-          root.first.x = page === "preview" ? 226 : 250
+          root.first.x = root.shot ? Math.round((root.surface.width - root.first.width) / 2) : page === "preview" ? 226 : 250
           root.first.y = 2
           fixture.identity = "Harmonic"
           fixture.trackTitle = "Northern Lines"
           fixture.trackArtist = "Glass Harbour"
           root.service.players = [fixture]
+          if (root.shot) root.stage()
           root.first.open()
           const view = root.first.panel.loadedContent
+          if (root.shot) {
+            if (page === "players") { root.service.players = [fixture, browser]; view.choosing = true }
+            else if (page !== "player") { view.configuring = true; view.settingsPage.page = page === "settings" ? "" : page }
+            shotDone.start()
+            return
+          }
           if (page==="hotplug") {
             view.configuring=true
             view.settingsPage.page="privacy"
@@ -350,6 +381,8 @@ ShellRoot {
             fixture.trackArtUrl = "https://i.scdn.co/image/ab67616d0000b2732c5b24ecfa39523a75c993c4"
           } else if (["art", "wide", "rounded"].includes(page)) {
             root.service.update("appearance", "colorMode", "dynamic")
+            // Fusion crops every cover to its hero. Native keeps landscape tiles.
+            if (page === "wide") root.service.update("appearance", "preset", "native")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
           } else if (page === "mixer") view.mixing = true
           else if (page === "minimal" || page === "native") root.service.update("appearance", "preset", page)
@@ -361,6 +394,8 @@ ShellRoot {
           return
         }
         try { root.exercise() } catch (e) { console.error(e); Qt.exit(1); return }
+        lateChecks.start()
+        return
       }
       console.log("RUBATO_PASS")
       Qt.quit()
@@ -399,20 +434,28 @@ ShellRoot {
         case 3:
           root.check(h.rows.length === 1 && h.rows[0].title === "Revised", "record after sustained playback")
           interval = 500
-          s.update("privacy", "remoteArtwork", true)
+          fixture.playbackState = 2
           break
         case 4:
+          fixture.playbackState = 1
+          break
+        case 5:
+          root.check(h.eligible.length === 1 && h.observed[h.eligible[0].id + "/" + h.eligible[0].track] === 0,
+            "resuming does not record twice")
+          s.update("privacy", "remoteArtwork", true)
+          break
+        case 6:
           root.check(h.rows.length === 1, "artwork permission preserves session history")
           s.update("privacy", "historyScope", "local")
           break
-        case 5:
+        case 7:
           root.check(h.local && !h.rows.length, "no transfer of previous session history")
           h.enqueue("append", {add:{app:"fixture", title:"Temporary", artist:"Artist", at:Math.floor(Date.now()/1000)}})
           deleting = true
           h.clear("")
           interval = 1200
           break
-        case 6:
+        case 8:
           root.check(!h.rows.length && !h.failed && !h.queue.length, "clear during write")
           s.setHistory("never")
           root.check(!h.recording, "opt out")
@@ -453,6 +496,21 @@ ShellRoot {
     }
   }
 
+  // Documentation screenshots. Every name and cover here is fictional.
+  readonly property bool shot: !!Quickshell.env("RUBATO_SHOT")
+  property var backdrop: null
+  function stage() {
+    backdrop = load("tests/Backdrop.qml", null, {screen: Quickshell.screens[0]})
+    bar.barSize = 32
+    first.y = 0
+    fixture.trackAlbum = "Low Light Atlas"
+    fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
+    browser.trackTitle = "A field recording workshop"
+    service.update("appearance", "colorMode", "dynamic")
+    if (Quickshell.env("RUBATO_SHOT") !== "1") service.update("appearance", "preset", Quickshell.env("RUBATO_SHOT"))
+    first.x = Qt.binding(() => Math.round((surface.width - first.width) / 2))
+  }
+  Timer { id: shotDone; interval: 6000; onTriggered: { console.log("RUBATO_PASS screenshot"); Qt.quit() } }
   Fixture { id: fixture }
   Fixture {
     id: browser
@@ -508,7 +566,7 @@ ShellRoot {
     check(first.visible && second.visible && first.session.playing, "playing")
     const label = first.labelItem
     check(label.textFormat === Text.PlainText && label.text.includes("<img"), "plain text")
-    const panel = load("ui/MediaPanel.qml", host, { service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
+    const panel = load("ui/MediaPanel.qml", host, { service, strings: {tn: k => k, t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
     check(panel.seek.sampling, "progress enabled")
     service.players = [fixture, browser]
     const destination = () => service.sessions.find(r=>r.player===browser)
@@ -549,8 +607,15 @@ ShellRoot {
     check(!panel.visuals.motion,"system reduced motion")
     Style.reduceMotion = false
     panel.shortcut(Qt.Key_Question,0)
-    check(panel.settingsPage?.tab==="shortcuts","shortcut guide")
+    check(panel.settingsPage?.page==="shortcuts","shortcut guide")
     panel.back()
+    check(!panel.configuring,"back from a shortcut returns to the player")
+    panel.configuring=true
+    panel.settingsPage.page="bar"
+    panel.back()
+    check(panel.configuring && !panel.settingsPage.page,"back from a page returns to the menu")
+    panel.back()
+    check(!panel.configuring,"back from the menu closes settings")
     panel.shortcut(Qt.Key_Right,0)
     check(fixture.position===96,"seek step")
     panel.shortcut(Qt.Key_Left,0)
@@ -575,6 +640,9 @@ ShellRoot {
     check(service.update("bar", "maxWidth", 180), "save width")
     check(first.budget === Style.space(180) && second.budget === first.budget, "preferences shared")
     check(service.update("appearance", "preset", "minimal") && service.prefs.bar.maxWidth === 180, "merge")
+    const job = load("PrivateJob.qml", null, {command: ["/nonexistent/helper"]})
+    job.finishedRequest.connect((input, result) => { failedJob = input?.operation === "probe" && result === null })
+    job.start({operation: "probe"})
     check(!service.prefs.privacy.historyEnabled && !service.prefs.privacy.remoteArtwork, "safe defaults")
     bar.sessionLocked = true
     check(service.locked && !service.dispatch(service.current, "next"), "locked command")
@@ -599,8 +667,17 @@ ShellRoot {
     check(!service.dispatch(service.current, "seek", 22), "capability")
     panel.header.coverClicked()
     check(panel.settingsPage?.page === "appearance", "cover opens appearance")
-    for (const page of ["appearance", "bar", "playback", "priority", "interruption", "audio", "privacy", "advanced"]) panel.settingsPage.page = page
+    for (const page of ["appearance", "bar", "playback", "priority", "interruption", "privacy", "shortcuts", "history", ""]) panel.settingsPage.page = page
     const settings = panel.settingsPage
+    settings.page = "bar"
+    service.update("bar", "compactBar", true)
+    check(settings.read("mode", "bar") === "compact", "old compact switch shows as a size")
+    settings.change("mode", "full", "bar")
+    check(settings.read("mode", "bar") === "full" && !service.prefs.bar.compactBar, "choosing a size replaces it")
+    service.update("bar", "maxWidth", 480)
+    check(settings.widths.includes(settings.read("maxWidth", "bar")), "only offer widths that fit the display")
+    service.update("bar", "maxWidth", 180)
+    settings.change("mode", "adaptive", "bar")
     settings.page = "appearance"
     for (const preset of ["native", "fusion", "minimal"]) {
       settings.change("preset", preset)
