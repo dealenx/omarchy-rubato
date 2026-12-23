@@ -35,6 +35,7 @@ Ui.BarWidget {
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property alias coverItem: barCover
   readonly property alias labelItem: label
+  readonly property alias playItem: transport.playItem
   readonly property alias panel: popup.item
   property bool popoutSwitchClosing: false
 
@@ -109,15 +110,20 @@ Ui.BarWidget {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
+    // Omarchy's bar can take the left press and pass on only the click.
+    // Without a press of our own, act on the player shown now.
     property var pressedSession
     onPressed: pressedSession = root.session
+    onCanceled: pressedSession = undefined
     onClicked: mouse => {
-      if (root.bar?.traySectionDragActive || pressedSession?.id !== root.session?.id) return
+      const captured = pressedSession === undefined ? root.session : pressedSession
+      pressedSession = undefined
+      if (root.bar?.traySectionDragActive || captured?.id !== root.session?.id) return
       if (mouse.button === Qt.MiddleButton) {
-        if (root.prefs.middleAction === "next") root.mediaService?.dispatch(pressedSession,"next")
+        if (root.prefs.middleAction === "next") root.mediaService?.dispatch(captured,"next")
         else root.mediaService?.adjustVolume(0)
       } else if (mouse.button === (root.clickOpens ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
-      else root.mediaService?.dispatch(pressedSession,"playPause")
+      else root.mediaService?.dispatch(captured,"playPause")
     }
     onEntered: if (root.session) root.bar?.showTooltip(root,root.session.label.replace(/</g,"‹").replace(/>/g,"›"))
     onExited: root.bar?.hideTooltip(root)

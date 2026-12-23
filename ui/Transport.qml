@@ -13,6 +13,7 @@ Item {
   readonly property var player: session?.player
   property bool bar: false
   property bool compact: false
+  readonly property alias playItem: centerButton
   property int spacing: Style.space(bar ? 3 : theme.nativeStyle ? 7 : 15)
   component Action: ActionButton {
     id: control
@@ -37,7 +38,12 @@ Item {
     icon: main ? (row.session?.playing ? "pause" : "play") : action
     hint: row.strings.t(icon)
     onPressed: target = row.session
-    onClicked: row.service?.dispatch(target,action)
+    // The bar may deliver a click without its press. See BarWidget.
+    onClicked: {
+      const captured = target === undefined ? row.session : target
+      target = undefined
+      row.service?.dispatch(captured,action)
+    }
   }
   Row {
     id: buttons

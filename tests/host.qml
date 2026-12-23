@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import qs.Commons
 
@@ -34,6 +35,7 @@ ShellRoot {
     registry.register(plugin, component(repo + "BarWidget.qml"), {firstParty:false, pluginId:plugin})
   }
   Fixture { id: fixture }
+  Component { id: inputFactory; TestEvent {} }
   Component {
     id: clock
     Item {
@@ -175,8 +177,33 @@ ShellRoot {
           case 19:
             root.check(widget.panel.loadedContent.configuring && !widget.panel.loadedContent.mixing &&
                        !service.audio.mixerOpen, "exclusive settings view")
+            widget.close()
+            root.configure("top")
+            service.update("bar", "maxWidth", 260)
+            service.update("bar", "mode", "compact")
+            break
+          case 20: {
+            // The bar takes the left press over every widget and passes on
+            // only the click, so these events must go through its own area.
+            const input = inputFactory.createObject(root)
+            const click = (item, button) => input.mouseClick(item, item.width/2, item.height/2, button, 0, 1)
+            const play = widget.playItem
+            root.check(widget.mode === "compact" && play.visible, "compact widget")
+            const state = fixture.playbackState
+            click(widget.labelItem, Qt.LeftButton)
+            root.check(widget.opened && fixture.playbackState === state, "title click opens the panel through the bar")
+            click(widget.labelItem, Qt.LeftButton)
+            root.check(!widget.opened, "a second title click closes it")
+            click(widget.coverItem, Qt.LeftButton)
+            root.check(widget.opened, "cover click opens the panel through the bar")
+            widget.close()
+            click(play, Qt.LeftButton)
+            root.check(!widget.opened && fixture.playbackState !== state, "play button works through the bar")
+            click(widget.labelItem, Qt.RightButton)
+            root.check(!widget.opened && fixture.playbackState === state, "title right click toggles playback")
             console.log("RUBATO_PASS installed bar")
             Qt.quit()
+          }
         }
       } catch (e) { console.error(e); Qt.exit(1) }
     }
