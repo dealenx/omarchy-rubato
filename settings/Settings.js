@@ -33,6 +33,7 @@ function validate(raw) {
       motion: s.appearance?.motion !== false,
       themeMode: choice(s.appearance?.themeMode, ["system", "light", "dark"]),
       preset: choice(s.appearance?.preset, ["fusion", "native", "minimal"]),
+      coverLayout: choice(s.appearance?.coverLayout, ["auto", "tile", "banner"]),
       colorMode: choice(s.appearance?.colorMode, ["theme", "dynamic"]),
       artworkAccent: s.appearance?.artworkAccent === true,
       artworkPolicy: choice(s.appearance?.artworkPolicy, ["local-safe", "off", "spotify"])

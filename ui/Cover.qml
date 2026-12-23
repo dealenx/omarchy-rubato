@@ -62,11 +62,12 @@ Rectangle {
     anchors.fill: parent
     radius: tile.radius
     visible: !tile.ready
-    gradient: Gradient {
-      GradientStop { position: 0; color: "#334666" }
-      GradientStop { position: 1; color: "#168584" }
-    }
-    Glyph { anchors.centerIn: parent; width: parent.width * 0.52; height: width; name: "wave"; ink: "white" }
+    color: Qt.alpha(tile.accent,0.16)
+    Glyph {
+      // On a wide banner the mark moves right, clear of the title.
+      x: tile.width > tile.height*1.6 ? tile.width-width-tile.height*0.2 : (tile.width-width)/2
+      y: tile.width > tile.height*1.6 ? tile.height*0.16 : (tile.height-height)/2
+      width: Math.min(parent.width,parent.height) * 0.52; height: width; name: "wave"; ink: tile.accent }
   }
   Rectangle {
     anchors.fill: parent

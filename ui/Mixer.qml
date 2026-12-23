@@ -12,16 +12,23 @@ Column {
   RowLayout {
     width: parent.width
     height: Style.space(30)
-    Glyph { name: "head"; ink: mixer.theme.fg; Layout.preferredWidth: Style.space(18); Layout.preferredHeight: Style.space(18) }
+    spacing: Style.space(8)
+    Label {
+      font.family: mixer.theme.family
+      font.pixelSize: Style.space(14)
+      font.bold: true
+      color: mixer.theme.fg
+      text: mixer.strings.t("mixer")
+    }
     Label {
       Layout.fillWidth: true
       Layout.minimumWidth: 0
       horizontalAlignment: Text.AlignRight
       font.family: mixer.theme.family
-      font.pixelSize: Style.space(13)
-      color: mixer.theme.fg
+      color: mixer.theme.dim
       text: mixer.audio?.output || mixer.strings.t("noOutput")
     }
+    Glyph { name: "head"; ink: mixer.theme.dim; Layout.preferredWidth: Style.space(15); Layout.preferredHeight: Style.space(15) }
   }
   Label {
     width: parent.width
@@ -48,6 +55,7 @@ Column {
       ActionButton {
         theme: mixer.theme
         icon: item.control?.muted ? "silent" : "sound"
+        ink: item.control?.muted ? theme.dim : theme.fg
         hint: mixer.strings.t(item.control?.muted ? "unmute" : "mute")+" "+item.title
         pad: Style.space(3)
         property var captured
@@ -55,7 +63,7 @@ Column {
         onClicked: mixer.audio.change(captured,0,true)
       }
       Item {
-        Layout.preferredWidth: Style.space(mixer.theme.nativeStyle ? 60 : 66)
+        Layout.preferredWidth: Style.space(mixer.theme.fusion ? 104 : 88)
         Layout.fillHeight: true
         Label {
           anchors.left: parent.left
@@ -68,6 +76,7 @@ Column {
         }
         Label {
           id: ordinal
+          font.family: mixer.theme.family
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           visible: !!item.suffix
@@ -81,6 +90,8 @@ Column {
         Layout.minimumWidth: 0
         Accessible.name: item.title
         value: item.control?.volume ?? 0
+        // Muted streams keep their level, but should not look audible.
+        opacity: item.control?.muted ? 0.4 : 1
         continuous: true
         property var captured
         onStarted: captured = item.modelData
@@ -90,7 +101,7 @@ Column {
       Label {
         Layout.preferredWidth: Style.space(36)
         horizontalAlignment: Text.AlignRight
-        color: mixer.theme.fg
+        color: item.control?.muted ? mixer.theme.dim : mixer.theme.fg
         font.family: mixer.theme.family
         text: Math.round((item.control?.volume ?? 0)*100)+"%"
       }

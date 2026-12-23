@@ -17,7 +17,7 @@ PanelWindow { // qmllint disable uncreatable-type
   readonly property int strip: bar?.barSize || 0
   readonly property bool open: !!widget?.opened
   readonly property alias loadedContent: panel
-  readonly property int gutter: Style.space(12)
+  readonly property int gutter: panel.visuals.gutter
   readonly property int offset: strip + gutter
   readonly property bool fromEnd: edge === "bottom" || edge === "right"
   readonly property point origin: {
@@ -59,7 +59,7 @@ PanelWindow { // qmllint disable uncreatable-type
   Component.onCompleted: reveal = Qt.binding(function(){ return popup.open ? 1 : 0 })
   Behavior on reveal {
     enabled: !popup.widget?.mediaService?.locked
-    NumberAnimation { duration: panel.visuals.duration; easing.type: Easing.Bezier; easing.bezierCurve: [0.2,0.75,0.25,1,1,1] }
+    NumberAnimation { duration: popup.open ? panel.visuals.duration : panel.visuals.exit; easing.type: Easing.Bezier; easing.bezierCurve: [0.2,0.75,0.25,1,1,1] }
   }
   // Leave the real bar interactive, even during a press on a transport.
   mask: Region {
@@ -101,10 +101,10 @@ PanelWindow { // qmllint disable uncreatable-type
     scale: 0.97+0.03*popup.reveal
     RectangularShadow {
       anchors.fill: parent
-      visible: GraphicsInfo.api !== GraphicsInfo.Software
+      visible: panel.visuals.fusion && GraphicsInfo.api !== GraphicsInfo.Software
       radius: panel.visuals.radius
-      blur: Style.space(34)
-      offset: Qt.vector2d(0,Style.space(16))
+      blur: Style.space(24)
+      offset: Qt.vector2d(0,Style.space(8))
       cached: true
       color: "#22000000"
     }

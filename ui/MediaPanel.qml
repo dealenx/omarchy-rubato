@@ -141,7 +141,7 @@ FocusScope {
   }
   Loader {
     anchors.fill: parent
-    active: (root.showing || root.closing) && !tokens.nativeStyle && tokens.dynamic && !!root.service?.artwork.image
+    active: (root.showing || root.closing) && tokens.wash && (root.configuring || !trackHeader.hero) && !!root.service?.artwork.image
     opacity: root.trackPhase
     clip: true
     sourceComponent: Wash {
@@ -154,8 +154,8 @@ FocusScope {
     anchors.fill: parent
     radius: tokens.radius
     color: "transparent"
-    border.width: 1
-    border.color: tokens.nativeStyle ? tokens.accent : tokens.line
+    border.width: tokens.frame
+    border.color: tokens.frameColor
   }
 
   Flickable {
@@ -167,7 +167,8 @@ FocusScope {
     contentHeight: body.implicitHeight
     contentWidth: width
     boundsBehavior: Flickable.StopAtBounds
-    clip: true
+    // The Fusion cover reaches the frame. Clip only what has to scroll.
+    clip: contentHeight > height + 1
     function ensureFocus(item) {
       if (!item || !root.showing || !item.visible || height >= contentHeight) return
       const pos = item.mapToItem(body,0,0)

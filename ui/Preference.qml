@@ -32,11 +32,10 @@ Item {
     id: pill
     visible: row.toggle
     anchors.right: parent.right
-    anchors.rightMargin: Style.space(3)
     anchors.verticalCenter: parent.verticalCenter
     width: Style.space(32)
     height: Style.space(18)
-    radius: height/2
+    radius: row.theme.round ? height/2 : 0
     color: row.value ? row.theme.accent : row.theme.line
     border.width: click.activeFocus || hit.containsMouse ? 1 : 0
     border.color: row.theme.fg
@@ -44,7 +43,7 @@ Item {
     Rectangle {
       width: Style.space(12)
       height: width
-      radius: width/2
+      radius: row.theme.round ? width/2 : 0
       x: Style.space(row.value ? 17 : 3)
       anchors.verticalCenter: parent.verticalCenter
       color: row.value ? row.theme.bg : row.theme.fg
@@ -98,7 +97,7 @@ Item {
       ink: row.theme.dim
     }
     background: Rectangle {
-      radius: Style.space(row.theme.nativeStyle ? 2 : 7)
+      radius: row.theme.corner(7)
       color: selector.hovered ? row.theme.hover : row.theme.soft
       border.color: selector.activeFocus ? row.theme.accent : row.theme.line
     }
@@ -108,7 +107,7 @@ Item {
       padding: 2
       margins: 6
       y: selector.height
-      background: Rectangle { color: row.theme.bg; radius: Style.space(row.theme.nativeStyle ? 2 : 7); border.color: row.theme.line }
+      background: Rectangle { color: row.theme.bg; radius: row.theme.corner(7); border.color: row.theme.frameColor }
       contentItem: ListView {
         id: list
         clip: true
@@ -130,7 +129,7 @@ Item {
         color: selector.currentIndex === option.index ? row.theme.accent : row.theme.fg
         text: row.format(option.modelData)
       }
-      background: Rectangle { radius: Style.space(row.theme.nativeStyle ? 0 : 5); color: selector.highlightedIndex === option.index ? row.theme.hover : "transparent" }
+      background: Rectangle { radius: row.theme.corner(5); color: selector.highlightedIndex === option.index ? row.theme.hover : "transparent" }
     }
   }
 }

@@ -13,12 +13,12 @@ Rectangle {
   property bool selected: false
   property bool marker: false
   property bool primary: false
+  property color outline: "transparent"
   property bool hoverAccent: false
   property bool focusable: true
   property color ink: theme.fg
   property color fill: selected ? theme.soft : "transparent"
   property int size: Style.space(18)
-  property bool mono: false
   property int textSize: Style.space(12)
   property int pad: Style.space(5)
   readonly property bool hot: hit.containsMouse || activeFocus
@@ -28,10 +28,10 @@ Rectangle {
   implicitWidth: Math.ceil((icon ? size : 0) + (text ? caption.implicitWidth : 0) + (icon && text ? content.spacing : 0)
     + (trailing ? tail.width + content.spacing : 0)) + pad * 2
   implicitHeight: Style.space(30)
-  radius: Style.space(theme.nativeStyle ? 2 : 7)
+  radius: theme.corner(7)
   color: !hot ? fill : fill.a === 0 ? theme.hover : primary ? Qt.lighter(fill, 1.1) : Qt.tint(fill, "#33888888")
-  border.color: theme.accent
-  border.width: activeFocus ? 2 : 0
+  border.color: activeFocus ? theme.accent : outline
+  border.width: activeFocus ? 2 : outline.a > 0 ? 1 : 0
   opacity: enabled ? 1 : 0.4
   scale: hit.pressed ? 0.96 : 1
   Behavior on color { ColorAnimation { duration: root.theme.feedback } }
@@ -66,7 +66,7 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       width: Math.max(0, Math.min(implicitWidth, root.width - 2*root.pad - (root.icon ? root.size + content.spacing : 0)
         - (root.trailing ? tail.width + content.spacing : 0)))
-      font.family: root.mono ? Style.font.family : root.theme.family
+      font.family: root.theme.family
       font.pixelSize: root.textSize
       color: root.foreground
       text: root.text
@@ -85,7 +85,7 @@ Rectangle {
     visible: root.marker && root.selected
     width: Style.space(4)
     height: width
-    radius: width/2
+    radius: root.theme.round ? width/2 : 0
     color: root.ink
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom

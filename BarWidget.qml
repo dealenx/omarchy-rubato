@@ -30,9 +30,7 @@ Ui.BarWidget {
     || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
-  readonly property bool minimal: preset === "minimal"
-  readonly property bool fusion: preset === "fusion"
-  Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true }
+  Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true; barInk: root.bar?.barForeground ?? "transparent" }
   readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property alias coverItem: barCover
@@ -82,8 +80,9 @@ Ui.BarWidget {
     anchors.centerIn: parent
     width: root.width
     height: Math.min(root.height,Style.space(35))
-    radius: root.minimal ? height/2 : root.fusion ? Style.space(8) : 0
-    color: hit.containsMouse ? Qt.tint(tokens.bg,tokens.soft) : tokens.bg
+    radius: tokens.corner(8)
+    // Like other Omarchy widgets, sit directly on the bar until hovered.
+    color: hit.containsMouse ? tokens.hover : Qt.alpha(tokens.hover,0)
     Behavior on color { ColorAnimation { duration: tokens.feedback } }
   }
 
@@ -141,7 +140,7 @@ Ui.BarWidget {
       visible: root.mode !== "icon" && root.budget >= Style.space(115)
       width: Math.min(root.barSize,Style.space(19))
       height: width
-      radius: Style.space(3)
+      radius: tokens.corner(3)
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor

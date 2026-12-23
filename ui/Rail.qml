@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
 
@@ -11,6 +12,7 @@ Item {
   readonly property real live: pointer.pressed ? preview : value
   readonly property real ratio: Math.min(1, Math.max(0, live / (maximum || 1)))
   readonly property bool hovered: pointer.containsMouse
+  readonly property bool engaged: hovered || activeFocus || pointer.pressed
   readonly property real cursorX: Math.min(width, Math.max(0,pointer.mouseX))
   signal started()
   signal moved(real next)
@@ -40,23 +42,47 @@ Item {
     color: "transparent"
     border.color: rail.theme.accent
     border.width: rail.activeFocus ? 1 : 0
-    radius: 4
+    radius: rail.theme.corner(4)
+  }
+  // Fusion: a segmented meter. Bindings change only when a segment does.
+  readonly property int segments: theme.fusion ? Math.max(1, Math.floor((width + Style.space(3)) / Style.space(7))) : 0
+  readonly property int lit: Math.round(ratio * segments)
+  Row {
+    anchors.verticalCenter: parent.verticalCenter
+    spacing: rail.segments > 1 ? (rail.width - rail.segments*Style.space(4)) / (rail.segments-1) : 0
+    Repeater {
+      model: rail.segments
+      Rectangle {
+        required property int index
+        readonly property bool head: rail.enabled && index === Math.max(0, rail.lit-1)
+        width: Style.space(4)
+        height: Style.space(head ? 16 : 8)
+        radius: Style.space(1.5)
+        anchors.verticalCenter: parent?.verticalCenter
+        color: index < rail.lit || head ? rail.theme.accent : rail.theme.line
+      }
+    }
   }
   Rectangle {
+    visible: !rail.theme.fusion
     width: parent.width
-    height: Style.space(4)
+    height: Style.space(rail.theme.minimal ? 2 : 4)
+    radius: rail.theme.round ? height/2 : 0
     anchors.verticalCenter: parent.verticalCenter
     color: rail.theme.line
-    Rectangle { width: parent.width * rail.ratio; height: parent.height; color: rail.theme.accent }
+    Rectangle { width: parent.width * rail.ratio; height: parent.height; radius: parent.radius; color: rail.theme.accent }
   }
+  // A slim upright handle. Minimal shows it only on hover or focus.
   Rectangle {
-    width: Style.space(10)
-    height: width
+    width: Style.space(3)
+    height: Style.space(14)
     x: (rail.width - width) * rail.ratio
     anchors.verticalCenter: parent.verticalCenter
-    radius: width/2
+    radius: rail.theme.round ? width/2 : 0
     color: rail.theme.accent
-    visible: rail.enabled
+    visible: rail.enabled && !rail.theme.fusion
+    opacity: !rail.theme.minimal || rail.engaged ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: rail.theme.feedback } }
   }
   MouseArea {
     id: pointer

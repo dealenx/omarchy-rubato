@@ -147,10 +147,10 @@ Column {
     const number = Commons.I18n.formatNumber(key === "resumeDelayMs" ? v/1000 : v)
     switch (key) {
       case "applications": return v ? (v > 0 ? "+" : "") + number : t("normal")
-      case "selectionProtectionSeconds": return v ? number + " " + t("seconds") : t("off")
+      case "selectionProtectionSeconds": return v ? t("seconds").replace("%1", number) : t("off")
       case "seekStepSeconds":
-      case "resumeDelayMs": return number + " " + t("seconds")
-      case "retentionDays": return number + " " + t(v === 1 ? "day" : "days")
+      case "resumeDelayMs": return t("seconds").replace("%1", number)
+      case "retentionDays": return strings.tn("days", v).replace("%1", number)
       case "maxWidth": return number + " px"
       default: return number
     }
@@ -188,7 +188,9 @@ Column {
     width: parent.width
     height: rows.implicitHeight + 2*pad
     radius: root.theme.cardRadius
-    color: root.theme.soft
+    color: root.theme.cardFill
+    border.width: 1
+    border.color: root.theme.line
     Column {
       id: rows
       x: Style.space(12)
@@ -203,10 +205,11 @@ Column {
     property string caption
     property string summary
     property bool forward: true
+    property bool danger: false
     x: -Style.space(8)
     width: parent.width + Style.space(16)
     height: Style.space(40)
-    radius: Style.space(theme.nativeStyle ? 0 : 9)
+    radius: theme.corner(9)
     theme: root.theme
     hint: summary ? caption + ", " + summary : caption
     tip: false
@@ -227,7 +230,7 @@ Column {
         Layout.minimumWidth: 0
         font.family: nav.theme.family
         font.pixelSize: Style.space(13)
-        color: nav.theme.fg
+        color: nav.danger ? Commons.Color.urgent : nav.theme.fg
         text: nav.caption
       }
       Label {
@@ -256,8 +259,10 @@ Column {
     Rectangle {
       width: parent.width
       height: Style.space(34)
-      radius: Style.space(root.theme.nativeStyle ? 0 : 9)
+      radius: root.theme.corner(9)
       color: root.theme.soft
+      border.width: 1
+      border.color: root.theme.line
       RowLayout {
         anchors.fill: parent
         anchors.margins: Style.space(3)
@@ -348,7 +353,7 @@ Column {
         Layout.preferredHeight: Style.space(34)
         enabled: !root.prefs.future
         primary: true
-        fill: theme.accent
+        fill: consent.deleting ? Commons.Color.urgent : theme.accent
         ink: theme.bg
         text: root.t(consent.deleting ? "delete" : "enable")
         onClicked: root.confirm()
@@ -414,6 +419,7 @@ Column {
       spacing: Style.space(12)
       visible: root.page === "appearance"
       Choices { key: "preset"; values: ["fusion","native","minimal"] }
+      Choices { visible: root.theme.fusion; key: "coverLayout"; values: ["auto","tile","banner"] }
       Choices { key: "themeMode"; values: ["system","light","dark"] }
       Choices { key: "colorMode"; values: ["theme","dynamic"] }
       Column {
@@ -506,10 +512,14 @@ Column {
       }
       NavRow {
         visible: !!root.app
+        danger: true
+        forward: false
         caption: root.t("deleteApp").replace("%1", () => root.appName)
         onClicked: { root.deleteTarget = root.app; root.confirmation = "deleteApp" }
       }
       NavRow {
+        danger: true
+        forward: false
         caption: root.t("clear")
         onClicked: root.confirmation = "clear"
       }
@@ -519,7 +529,7 @@ Column {
       visible: root.page === "shortcuts"
       Repeater {
         model: root.page !== "shortcuts" ? [] : [
-          ["playPause","Space / K"],["seek","← / →"],["skip","Shift + ← / →"],["volume","↑ / ↓"],["mute","M"],
+          ["playPause","Space / K"],["seekKeys","← / →"],["skip","Shift + ← / →"],["volume","↑ / ↓"],["mute","M"],
           ["players","S"],["selectPlayer","1 – 9"],["transferKey","Shift + 1 / 2"],["pin","P"]]
           .concat(root.prefs.audio.showMixer ? [["mixer","Shift + M"]] : [], [["back","Esc"],["collapsePanel","B"]])
         RowLayout {
@@ -538,7 +548,7 @@ Column {
           Rectangle {
             implicitWidth: cap.implicitWidth+Style.space(14)
             implicitHeight: Style.space(21)
-            radius: Style.space(root.theme.nativeStyle ? 2 : 5)
+            radius: root.theme.corner(5)
             border.color: root.theme.line
             color: root.theme.soft
             Label {

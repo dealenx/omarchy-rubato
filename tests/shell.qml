@@ -162,6 +162,7 @@ ShellRoot {
         root.check(root.service.artwork.status === "coverReady", "Qt confirmed the loaded thumbnail")
         root.check(header.landscape === (page === "wide"), "thumbnail shape")
         if (page === "wide") root.check(Math.abs(header.coverItem.width / header.coverItem.height - 16/9) < 0.03, "landscape ratio")
+        // Fusion keeps soft corners even when Hyprland uses square ones.
         if (page === "rounded") root.check(header.coverItem.rounded, "rounded GPU cover")
         const art = root.service.artwork
         root.check(art.image.startsWith("file://" + Quickshell.env("XDG_CACHE_HOME") + "/omarchy-rubato/"), "sanitized thumbnail")
@@ -299,7 +300,7 @@ ShellRoot {
       console.log("RUBATO_COUNTS", ipc.output)
       if (Quickshell.env("RUBATO_LIVE_COVERS") === "1") {
         liveCovers.panel = root.load("ui/MediaPanel.qml", host, {
-          service: root.service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
+          service: root.service, strings: {tn: k => k, t: k => ["held", "diagnostics"].includes(k) ? "%1" : k},
           showing: true, width: 340
         })
         liveCovers.start()
@@ -380,6 +381,8 @@ ShellRoot {
             fixture.trackArtUrl = "https://i.scdn.co/image/ab67616d0000b2732c5b24ecfa39523a75c993c4"
           } else if (["art", "wide", "rounded"].includes(page)) {
             root.service.update("appearance", "colorMode", "dynamic")
+            // Fusion crops every cover to its hero. Native keeps landscape tiles.
+            if (page === "wide") root.service.update("appearance", "preset", "native")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
           } else if (page === "mixer") view.mixing = true
           else if (page === "minimal" || page === "native") root.service.update("appearance", "preset", page)
@@ -498,6 +501,8 @@ ShellRoot {
   property var backdrop: null
   function stage() {
     backdrop = load("tests/Backdrop.qml", null, {screen: Quickshell.screens[0]})
+    bar.barSize = 32
+    first.y = 0
     fixture.trackAlbum = "Low Light Atlas"
     fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
     browser.trackTitle = "A field recording workshop"
@@ -561,7 +566,7 @@ ShellRoot {
     check(first.visible && second.visible && first.session.playing, "playing")
     const label = first.labelItem
     check(label.textFormat === Text.PlainText && label.text.includes("<img"), "plain text")
-    const panel = load("ui/MediaPanel.qml", host, { service, strings: {t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
+    const panel = load("ui/MediaPanel.qml", host, { service, strings: {tn: k => k, t: k => ["held", "diagnostics"].includes(k) ? "%1" : k}, showing: true, width: 340 })
     check(panel.seek.sampling, "progress enabled")
     service.players = [fixture, browser]
     const destination = () => service.sessions.find(r=>r.player===browser)
