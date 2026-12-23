@@ -24,11 +24,15 @@ Ui.BarWidget {
   readonly property int budget: Math.min(Style.space(Math.max(32, Math.min(480, Number(geometry.maxWidth) || 260))),
     Math.floor((window?.screen?.width || 1920) / 7))
   readonly property string mode: Model.mode(prefs.compactBar && geometry.mode !== "icon" ? "compact" : geometry.mode, budget / Style.space(100) * 100, vertical)
+  // Without a title to click, or with a play button beside it, a plain click
+  // opens the panel. The other button always does the opposite.
+  readonly property bool clickOpens: prefs.primaryAction === "panel"
+    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
   readonly property bool minimal: preset === "minimal"
   readonly property bool fusion: preset === "fusion"
-  Rubato.Tokens { id: tokens; service: root.mediaService }
+  Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true }
   readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property alias coverItem: barCover
@@ -113,7 +117,7 @@ Ui.BarWidget {
       if (mouse.button === Qt.MiddleButton) {
         if (root.prefs.middleAction === "next") root.mediaService?.dispatch(pressedSession,"next")
         else root.mediaService?.adjustVolume(0)
-      } else if (mouse.button === (root.prefs.primaryAction === "panel" ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
+      } else if (mouse.button === (root.clickOpens ? Qt.LeftButton : Qt.RightButton)) root.togglePanel()
       else root.mediaService?.dispatch(pressedSession,"playPause")
     }
     onEntered: if (root.session) root.bar?.showTooltip(root,root.session.label.replace(/</g,"‹").replace(/>/g,"›"))
@@ -144,10 +148,19 @@ Ui.BarWidget {
         onClicked: root.togglePanel()
       }
     }
+    Rubato.Glyph {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.mode === "icon"
+      name: "wave"
+      ink: root.session?.playing ? tokens.accent : tokens.dim
+      width: Style.space(16)
+      height: width
+    }
     Rubato.Label {
       id: label
+      visible: root.mode !== "icon"
       anchors.verticalCenter: parent.verticalCenter
-      width: root.mode === "icon" ? root.barSize : Math.max(0,Math.min(implicitWidth,root.budget-
+      width: Math.max(0,Math.min(implicitWidth,root.budget-
         (barCover.visible ? barCover.width+parent.spacing : 0)-(transport.visible ? transport.width+parent.spacing : 0)-
         (pin.visible ? pin.width+parent.spacing : 0)-Style.space(20)))
       color: tokens.fg
@@ -155,8 +168,7 @@ Ui.BarWidget {
       font.pixelSize: Style.space(12)
       font.bold: true
       horizontalAlignment: Text.AlignHCenter
-      text: root.mode === "icon" ? (root.session?.playing ? "♫" : "Ⅱ") :
-        root.session?.title || root.session?.artist || root.session?.source || ""
+      text: root.mode === "icon" ? "" : root.session?.title || root.session?.artist || root.session?.source || ""
       Accessible.name: root.session?.label ?? ""
     }
     Rubato.Glyph {

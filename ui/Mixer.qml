@@ -26,6 +26,7 @@ Column {
   Label {
     width: parent.width
     visible: !streams.count
+    font.family: mixer.theme.family
     color: mixer.theme.dim
     text: mixer.strings.t("noStreams")
   }

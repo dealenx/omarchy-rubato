@@ -46,13 +46,24 @@ FocusScope {
   Tokens { id: tokens; service: root.service }
   signal dismiss()
   readonly property bool drawer: choosing || mixing || configuring
-  readonly property string pageKey: configuring ? "settings/"+(settingsPage?.page || settingsPage?.tab || "") :
+  readonly property string pageKey: configuring ? "settings/"+(settingsPage?.page || "") :
     mixing ? "mixer" : choosing ? "players" : ""
   readonly property string trackKey: JSON.stringify([row?.id,row?.track])
   onTrackKeyChanged: if (showing && tokens.motion) trackIn.restart()
   onPageKeyChanged: if (!drawer) { viewport.contentY=0 } else if (showing) {
     if (tokens.motion) drawerIn.restart()
+    viewport.follow = true
     Qt.callLater(viewport.reveal)
+    // The focused control may have just been hidden with its page.
+    Qt.callLater(function() { if (root.showing && !root.activeFocus) root.forceActiveFocus() })
+  }
+  function openSettings(page) {
+    if (!configuring) {
+      configuring = true
+      settingsPage.direct = true
+    }
+    settingsPage.confirmation = ""
+    settingsPage.page = page
   }
   onClosingChanged: if (!showing && !closing) clearPage()
   enabled: showing
@@ -83,9 +94,7 @@ FocusScope {
     else if (key === Qt.Key_B) dismiss()
     else if (settingsPage?.confirmation) return false
     else if (key === Qt.Key_Question) {
-      configuring = true
-      settingsPage.page = ""
-      settingsPage.tab = "shortcuts"
+      openSettings("shortcuts")
     } else if (!row) return false
     else if (key === Qt.Key_P) service.select(row,"pin")
     else if (key === Qt.Key_S && canChoose) choosing = !choosing
@@ -162,6 +171,7 @@ FocusScope {
     function ensureFocus(item) {
       if (!item || !root.showing || !item.visible || height >= contentHeight) return
       const pos = item.mapToItem(body,0,0)
+      follow = false
       if (pos.y < contentY) contentY = Math.max(0,pos.y)
       else if (pos.y+item.height > contentY+height) contentY = Math.min(contentHeight-height,pos.y+item.height-height)
     }
@@ -177,13 +187,21 @@ FocusScope {
     function reveal() {
       contentY = root.drawer ? Math.max(0,Math.min(extra.y,contentHeight-height)) : 0
     }
-    onHeightChanged: reveal()
-    onContentHeightChanged: reveal()
+    // Follow a newly opened page while it lays out. Once the user scrolls,
+    // height changes may only clamp the position.
+    property bool follow: true
+    onMovementStarted: follow = false
+    function settle() {
+      if (follow) reveal()
+      else contentY = Math.max(0,Math.min(contentY,contentHeight-height))
+    }
+    onHeightChanged: settle()
+    onContentHeightChanged: settle()
     Column {
       id: body
       width: parent.width
       Column {
-        visible: !!root.row
+        visible: !!root.row && !root.configuring
         width: parent.width
         TrackHeader {
           id: trackHeader
@@ -196,10 +214,7 @@ FocusScope {
           pinned: !!root.service?.selection.pinned
           opacity: root.trackPhase
           transform: Translate { y: (1-root.trackPhase)*Style.space(5) }
-          onCoverClicked: {
-            root.configuring = true
-            if (root.settingsPage) root.settingsPage.page = "appearance"
-          }
+          onCoverClicked: root.openSettings("appearance")
           onSwipe: (captured,action) => root.service?.dispatch(captured,action)
         }
         Item { width: 1; height: Style.space(13) }
@@ -224,6 +239,7 @@ FocusScope {
         Label {
           visible: !root.player?.canControl
           width: parent.width
+          font.family: tokens.family
           color: tokens.dim
           text: root.strings.t("unavailable")
         }
@@ -240,7 +256,8 @@ FocusScope {
           Footer {
             id: picker
             Layout.minimumWidth: 0
-            text: root.strings.t("players")+" ("+(root.service?.sessions.length ?? 0)+") "+(root.choosing?"⌃":"⌄")
+            text: root.strings.t("players")+" ("+(root.service?.sessions.length ?? 0)+")"
+            trailing: root.choosing ? "up" : "down"
             selected: root.choosing
             hint: root.service?.selection.pinned ? root.strings.t("pinned") : root.strings.t("sources")
             onClicked: {
@@ -283,6 +300,7 @@ FocusScope {
           visible: !!root.service?.held.length
           Label {
             width: parent.width
+            font.family: tokens.family
             color: tokens.dim
             text: root.strings.t("held").arg(root.service?.held[0]?.source ?? "")
           }
@@ -293,6 +311,7 @@ FocusScope {
         }
         Label {
           visible: !!root.service?.feedback
+          font.family: tokens.family
           color: tokens.dim
           width: parent.width
           maximumLineCount: 3
@@ -306,9 +325,9 @@ FocusScope {
         visible: root.drawer
         opacity: root.drawerPhase
         transform: Translate { y: (root.drawerPhase-1)*Style.space(6) }
-        Item { width: 1; height: Style.space(10); visible: !!root.row }
-        Rectangle { width: parent.width; height: 1; color: tokens.line; visible: !!root.row }
-        Item { width: 1; height: Style.space(14); visible: !!root.row }
+        Item { width: 1; height: Style.space(10); visible: !!root.row && !root.configuring }
+        Rectangle { width: parent.width; height: 1; color: tokens.line; visible: !!root.row && !root.configuring }
+        Item { width: 1; height: Style.space(14); visible: !!root.row && !root.configuring }
         Loader {
           id: preferences
           active: root.configuring
@@ -335,7 +354,7 @@ FocusScope {
           }
           Label {
             width: parent.width
-            height: Style.space(43)
+            height: Style.space(30)
             font.family: tokens.family
             color: tokens.dim
             text: root.strings.t(root.service?.prefs.playback.follow?"autoFollow":"manualFollow")

@@ -33,7 +33,7 @@ Timer {
   }
   function row(p) { return service.sessions.find(r=>r.player===p) }
   function seek(drawer) {
-    const x=drawer==="mixer"?140:drawer==="paused"?70:drawer==="settings"?95:210
+    const x=drawer==="mixer"?140:drawer==="paused"?70:210
     const timeline=panel.seek
     player.position=8
     input.mouseClick(timeline,x,10,Qt.LeftButton,0,1)
@@ -73,7 +73,7 @@ Timer {
       panel.configuring=true
       break
     case 2:
-      seek("settings")
+      expect(!panel.seek.visible && !panel.seek.sampling,"settings replace the player")
       panel.settingsPage.page="privacy"
       panel.settingsPage.change("historyScope","local")
       widget.close()
@@ -182,7 +182,7 @@ Timer {
       expect(!service.transfer && player.pauseCalls===pauses+2 && !other.pauseCalls,"third player selected")
       service.select(row(player))
       panel.configuring=true
-      panel.settingsPage.tab="controls"
+      panel.settingsPage.page="playback"
       break
     case 16: {
       const pref=preference(panel.settingsPage,"follow")

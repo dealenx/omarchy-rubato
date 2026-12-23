@@ -25,8 +25,8 @@ Rectangle {
   }
   Image {
     id: coverImage
-    // The helper limits both dimensions to 512px. Use the actual ratio so
-    // landscape covers need neither a stretched decode nor a square crop.
+    // The helper limits both dimensions to 512px. The panel gives landscape
+    // covers a tile with their own ratio. Small square tiles crop to fill.
     anchors.fill: parent
     source: tile.source
     asynchronous: true
@@ -41,7 +41,7 @@ Rectangle {
     }
     cache: false
     mipmap: true
-    fillMode: Image.PreserveAspectFit
+    fillMode: Image.PreserveAspectCrop
     opacity: tile.ready ? 1 : 0
     Behavior on opacity {
       enabled: tile.motion && tile.ready && tile.visible

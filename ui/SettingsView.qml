@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import qs.Ui as Ui
 import qs.Commons
 import qs.Commons as Commons
 
@@ -10,10 +9,11 @@ Column {
   required property var service
   required property var strings
   required property Tokens theme
-  property string tab: "look"
-  property bool fromMore: false
+  // Opened on a page from the player. Back returns there, not to the menu.
+  property bool direct: false
   readonly property var prefs: service.prefs
   readonly property string app: service.current?.app || ""
+  readonly property string appName: service.current?.source || app
   readonly property string screenName: service.panelOwner?.window?.screen?.name ?? ""
   readonly property var overrides: prefs.bar.monitorOverrides
   readonly property var screenLayout: overrides[screenName]
@@ -22,14 +22,13 @@ Column {
   property string deleteTarget: ""
   property bool failed: false
   signal done()
-  spacing: Style.space(6)
+  spacing: Style.space(10)
 
   function t(key) { return strings.t(key) }
   function back() {
     if (confirmation) confirmation = ""
     else if (page === "history") page = "privacy"
-    else if (page && fromMore) { fromMore = false; page = "more" }
-    else if (page) page = ""
+    else if (page && !direct) page = ""
     else done()
   }
   function write(group, key, value) {
@@ -59,8 +58,9 @@ Column {
     }
     confirmation = ""
   }
-  function change(key, value) {
-    if (page === "bar" && (key === "screen" || (screenLayout && ["maxWidth", "mode"].includes(key)))) {
+  function change(key, value, group = page) {
+    if (group === "bar" && key === "mode" && prefs.bar.compactBar) write("bar", "compactBar", false)
+    if (group === "bar" && (key === "screen" || (screenLayout && ["maxWidth", "mode"].includes(key)))) {
       overrideLayout(key, value)
     } else if (key === "historyPolicy") {
       if (value === "record") confirmation = "historyWarning"
@@ -75,43 +75,97 @@ Column {
     else if (key === "applications") {
       const copy = Object.assign({},service.entry.priority?.applications)
       copy[app] = value
-      write(page, key, copy)
+      write(group, key, copy)
     } else if (key === "excludedApplications") {
-      const list = prefs[page].excludedApplications
-      write(page, key, value ? list.concat([app]) : list.filter(v => v !== app))
-    } else write(page, key, value)
+      const list = prefs[group].excludedApplications
+      write(group, key, value ? list.concat([app]) : list.filter(v => v !== app))
+    } else write(group, key, value)
   }
-  function options() {
-    const toggle = [false, true]
-    const exclude = app ? [["excludedApplications", toggle]] : []
+  // Keep these lists independent of preference values. Rebuilding a row
+  // while it is being edited would drop keyboard focus.
+  function sections() {
+    const exclude = group => app ? [{title: appName, rows: [[group, "excludedApplications"]]}] : []
     switch (page) {
-      case "appearance": return prefs.appearance.colorMode === "theme" ? [["artworkAccent", toggle]] : []
-      case "bar": return [["mode", ["adaptive","icon","compact","artwork","full"]], ["maxWidth", [260,320,400,96,160,200]],
-        ["showPaused", toggle], ["wheelAction", ["volume","track","none"]], ["middleAction",["mute","next"]], ["primaryAction", ["playPause","panel"]]]
-        .concat(screenName ? [["screen", toggle]] : [])
-      case "playback": return [["seekStepSeconds",[10,15,30,5]], ["selectionProtectionSeconds",[30,60,120,0,10]]]
-      case "priority": return app ? [["applications",[0,1,2,3,-3,-2,-1]]].concat(exclude) : []
-      case "interruption": return [["mode",["disabled","pause","resume"]], ["browserTrigger",["explicit","sustained"]],
-        ["resumeDelayMs",[1500,2000,3000,5000,1000]]].concat(exclude)
-      case "audio": return [["showMixer",toggle]]
-      case "privacy": return [["historyPolicy", ["ask","record","never"]], ["historyScope", ["session","local"]],
-        ["retentionDays",[14,30,60,90,1,7]], ["excludeBrowsers",toggle]].concat(exclude)
+      case "appearance": return [{title: "", rows: [["appearance","artworkAccent"], ["appearance","motion"]]}]
+      case "bar": return [
+        {title: t("layout"), rows: [["bar","mode",["adaptive","icon","compact","artwork","full"]],
+          ["bar","maxWidth",widths]].concat(screenName ? [["bar","screen"]] : [], [["bar","showPaused"]])},
+        {title: t("mouse"), note: t("mouseHint"), rows: [["bar","primaryAction",["auto","playPause","panel"]], ["bar","middleAction",["mute","next"]],
+          ["bar","wheelAction",["track","volume","none"]]]}]
+      case "playback": return [
+        {title: t("selection"), rows: [["playback","follow"], ["playback","selectionProtectionSeconds",[0,10,30,60,120]]]},
+        {title: t("panelControls"), rows: [["playback","remaining"], ["playback","swipe"],
+          ["playback","seekStepSeconds",[5,10,15,30]], ["audio","showMixer"]]}]
+      case "priority": return app ? [{title: appName, rows: [["priority","applications",[3,2,1,0,-1,-2,-3]],
+        ["priority","excludedApplications"]]}] : []
+      case "interruption": return [{title: "", rows: [["interruption","mode",["disabled","pause","resume"]],
+        ["interruption","browserTrigger",["explicit","sustained"]],
+        ["interruption","resumeDelayMs",[1000,1500,2000,3000,5000]]]}].concat(exclude("interruption"))
+      case "privacy": return [{title: "", rows: [["privacy","historyPolicy",["ask","record","never"]],
+        ["privacy","historyScope",["session","local"]], ["privacy","retentionDays",[1,7,14,30,60,90]],
+        ["privacy","excludeBrowsers"]]}].concat(exclude("privacy"))
       default: return []
     }
   }
-  function read(key) {
+  // The bar never takes more than a seventh of the display. Offer only
+  // widths that make a difference there.
+  readonly property var widths: {
+    const limit = (service.panelOwner?.window?.screen?.width || 1920) / 7
+    const all = [120,160,200,260,320,400,480]
+    const last = all.findIndex(v => Style.space(v) >= limit)
+    return last < 0 ? all : all.slice(0,last+1)
+  }
+  function title(group, key) {
+    if (key === "screen") return t("screen").replace("%1", () => screenName)
+    if (key === "mode") return t(group === "bar" ? "barMode" : "interruptionMode")
+    return t(key)
+  }
+  function read(key, group = page) {
     if (key === "artworkPolicy") return service.artwork.policy
     if (key === "screen") return !!screenLayout
     if (key === "applications") return Number(prefs.priority.applications[app]) || 0
-    if (key === "excludedApplications") return !!prefs[page]?.excludedApplications?.includes(app)
-    if (screenLayout && page === "bar" && ["mode","maxWidth"].includes(key)) return screenLayout[key]
-    return prefs[page]?.[key]
+    if (key === "excludedApplications") return !!prefs[group]?.excludedApplications?.includes(app)
+    if (group === "bar" && ["mode","maxWidth"].includes(key)) {
+      const layout = screenLayout || prefs.bar
+      if (key === "maxWidth") return Math.min(layout.maxWidth, widths[widths.length-1])
+      // Earlier versions had a separate compact switch that overrode the size.
+      return prefs.bar.compactBar && layout.mode !== "icon" ? "compact" : layout.mode
+    }
+    return prefs[group]?.[key]
   }
-  function display(v) {
-    if (typeof v === "boolean") return t(v ? "on" : "off")
-    if (typeof v === "number") return Commons.I18n.formatNumber(v)
-    return t(String(v))
+  // A setting that has no effect yet stays visible, but cannot be changed.
+  function applies(key) {
+    if (key === "artworkAccent") return prefs.appearance.colorMode === "theme"
+    if (key === "maxWidth") return read("mode","bar") !== "icon"
+    if (key === "browserTrigger") return prefs.interruption.mode !== "disabled"
+    if (key === "resumeDelayMs") return prefs.interruption.mode === "resume"
+    return true
   }
+  function display(key, v) {
+    if (key === "mode" && page === "bar") return t("size_" + v)
+    if (typeof v !== "number") return t(String(v))
+    const number = Commons.I18n.formatNumber(key === "resumeDelayMs" ? v/1000 : v)
+    switch (key) {
+      case "applications": return v ? (v > 0 ? "+" : "") + number : t("normal")
+      case "selectionProtectionSeconds": return v ? number + " " + t("seconds") : t("off")
+      case "seekStepSeconds":
+      case "resumeDelayMs": return number + " " + t("seconds")
+      case "retentionDays": return number + " " + t(v === 1 ? "day" : "days")
+      case "maxWidth": return number + " px"
+      default: return number
+    }
+  }
+  function summary(name) {
+    switch (name) {
+      case "appearance": return t(prefs.appearance.preset)
+      case "bar": return t("size_" + read("mode","bar"))
+      case "playback": return t(prefs.playback.follow ? "auto" : "manual")
+      case "interruption": return t(prefs.interruption.mode)
+      case "privacy": return t(prefs.privacy.historyEnabled ? "recording" : "off")
+      default: return ""
+    }
+  }
+
   component Note: Label {
     width: parent.width
     maximumLineCount: 20
@@ -121,300 +175,421 @@ Column {
     lineHeightMode: Text.FixedHeight
     lineHeight: Style.space(18)
   }
-  component Button: ActionButton {
-    theme: root.theme
+  component Heading: Label {
     width: parent.width
-    focusable: true
-    enabled: !root.prefs.future
+    color: root.theme.dim
+    font.family: root.theme.family
+    font.pixelSize: Style.space(11)
+    font.weight: Font.DemiBold
+  }
+  component Card: Rectangle {
+    default property alias content: rows.data
+    property int pad: Style.space(4)
+    width: parent.width
+    height: rows.implicitHeight + 2*pad
+    radius: root.theme.cardRadius
+    color: root.theme.soft
+    Column {
+      id: rows
+      x: Style.space(12)
+      y: parent.pad
+      width: parent.width - 2*x
+    }
+  }
+  // A full-width menu row. The highlight reaches past the card's padding.
+  component NavRow: ActionButton {
+    id: nav
+    property string glyph
+    property string caption
+    property string summary
+    property bool forward: true
+    x: -Style.space(8)
+    width: parent.width + Style.space(16)
+    height: Style.space(40)
+    radius: Style.space(theme.nativeStyle ? 0 : 9)
+    theme: root.theme
+    hint: summary ? caption + ", " + summary : caption
+    tip: false
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(8)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(11)
+      Glyph {
+        visible: !!nav.glyph
+        name: nav.glyph
+        ink: nav.hot ? nav.theme.accent : nav.theme.dim
+        Layout.preferredWidth: Style.space(17)
+        Layout.preferredHeight: Style.space(17)
+      }
+      Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        font.family: nav.theme.family
+        font.pixelSize: Style.space(13)
+        color: nav.theme.fg
+        text: nav.caption
+      }
+      Label {
+        visible: !!text
+        font.family: nav.theme.family
+        color: nav.theme.dim
+        text: nav.summary
+      }
+      Glyph {
+        visible: nav.forward
+        name: "forward"
+        ink: nav.theme.dim
+        rotation: Commons.I18n.rightToLeft ? 180 : 0
+        Layout.preferredWidth: Style.space(11)
+        Layout.preferredHeight: Style.space(11)
+      }
+    }
   }
   component Choices: Column {
     id: group
     required property string key
     required property var values
     width: parent.width
-    spacing: Style.space(4)
-    Label { width: parent.width; text: root.t(group.key); font.bold: true; color: root.theme.fg; font.family: root.theme.family }
-    RowLayout {
-      width: parent.width
-      spacing: Style.space(3)
-      Repeater {
-        model: group.values
-        ActionButton {
-          required property string modelData
-          theme: root.theme
-          Layout.fillWidth: true
-          Layout.preferredWidth: 1
-          Layout.minimumWidth: 0
-          pad: Style.space(2)
-          enabled: !root.prefs.future
-          text: root.t(modelData)
-          selected: root.read(group.key) === modelData
-          ink: selected ? theme.accent : theme.fg
-          Accessible.name: root.t(group.key) + " " + text
-          Accessible.checked: selected
-          onClicked: if (!selected) root.change(group.key, modelData)
-        }
-      }
-    }
-  }
-  RowLayout {
-    width: parent.width
-    height: Style.space(root.theme.nativeStyle ? 40 : 36)
-    Label {
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      font.family: root.theme.family
-      font.pixelSize: Style.space(14)
-      font.bold: true
-      text: root.t(root.page || "settings")
-      color: root.theme.fg
-    }
-    ActionButton {
-      theme: root.theme
-      visible: !root.page && !root.confirmation
-      text: root.t("more")
-      ink: theme.dim
-      onClicked: root.page="more"
-    }
-    ActionButton {
-      theme: root.theme
-      text: root.t(root.page || root.confirmation ? "back" : "done")
-      textSize: Style.space(13)
-      onClicked: root.back()
-    }
-  }
-  Column {
-    width: parent.width
-    visible: !root.page && !root.confirmation
     spacing: Style.space(6)
+    Heading { text: root.t(group.key) }
     Rectangle {
       width: parent.width
       height: Style.space(34)
-      radius: Style.space(9)
+      radius: Style.space(root.theme.nativeStyle ? 0 : 9)
       color: root.theme.soft
       RowLayout {
         anchors.fill: parent
         anchors.margins: Style.space(3)
         spacing: Style.space(2)
         Repeater {
-          model: ["look","controls","shortcuts"]
+          model: group.values
           ActionButton {
             required property string modelData
             theme: root.theme
             Layout.fillWidth: true
+            Layout.fillHeight: true
             Layout.preferredWidth: 1
             Layout.minimumWidth: 0
-            Layout.fillHeight: true
+            pad: Style.space(2)
+            enabled: !root.prefs.future
             text: root.t(modelData)
-            selected: root.tab===modelData
-            fill: selected ? theme.bg : "transparent"
+            selected: root.read(group.key,"appearance") === modelData
+            fill: selected ? theme.raised : "transparent"
             ink: selected ? theme.accent : theme.fg
-            onClicked: root.tab=modelData
+            Accessible.name: root.t(group.key) + " " + text
+            Accessible.checked: selected
+            onClicked: if (!selected) root.change(group.key, modelData, "appearance")
           }
         }
       }
     }
-    Item { width: 1; height: Style.space(1) }
-    Repeater {
-      model: root.page ? [] : root.tab==="look" ? [
-        ["appearance","colorMode","colors"],["appearance","themeMode","lightTheme"],
-        ["bar","compactBar"],["audio","showMixer","mixerShortcut"],["appearance","motion"]]
-        : root.tab==="controls" ? [["playback","follow"],["playback","remaining"],
-        ["playback","seekStepSeconds","step",[5,10,15,30]],["bar","wheelAction","barWheel",["volume","track","none"]],
-        ["playback","swipe"]] : []
-      Preference {
-        required property var modelData
-        readonly property string group: modelData[0]
-        readonly property string key: modelData[1]
-        theme: root.theme
-        enabled: !root.prefs.future
-        title: root.t(modelData[2] || key)
-        value: key==="colorMode" ? root.prefs.appearance.colorMode==="dynamic" :
-          key==="themeMode" ? theme.light : root.prefs[group][key]
-        choices: modelData[3] || []
-        format: v => key==="seekStepSeconds" ? root.display(v)+" "+root.t("seconds") :
-          root.t(v==="track"?"tracks":v==="none"?"off":v)
-        onEdited: next => root.write(group,key,key==="colorMode"?(next?"dynamic":"theme"):
-          key==="themeMode"?(next===theme.systemLight?"system":next?"light":"dark"):next)
-      }
+  }
+
+  RowLayout {
+    width: parent.width
+    height: Style.space(30)
+    spacing: Style.space(8)
+    ActionButton {
+      theme: root.theme
+      icon: "back"
+      size: Style.space(16)
+      hint: root.t("back")
+      rotation: Commons.I18n.rightToLeft ? 180 : 0
+      Layout.preferredWidth: Style.space(30)
+      Layout.leftMargin: -Style.space(7)
+      onClicked: root.back()
     }
-    Repeater {
-      model: root.tab==="shortcuts" && !root.page ? [
-        ["playPause","Space / K"],["seek","← / →"],["skip","Shift + ← / →"],["volume","↑ / ↓"],
-        ["mute","M"],["selectPlayer","1 / 2"],["transferKey","Shift + 1 / 2"],["pin","P"],
-        ["collapsePanel","B"],["close","Esc"]
-      ] : []
-      RowLayout {
-        id: keyRow
-        required property var modelData
-        width: parent.width
-        height: Style.space(25)
-        Label {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          font.family: root.theme.family
-          color: root.theme.fg
-          text: root.t(keyRow.modelData[0])
-        }
-        Rectangle {
-          implicitWidth: cap.implicitWidth+Style.space(14)
-          implicitHeight: Style.space(22)
-          radius: Style.space(5)
-          border.color: root.theme.line
-          color: root.theme.soft
-          Label {
-            id: cap
-            anchors.centerIn: parent
-            font.pixelSize: Style.space(11)
-            color: root.theme.fg
-            text: keyRow.modelData[1]
-          }
-        }
-      }
-    }
-    Note {
-      text: root.tab!=="shortcuts" ? root.t(root.tab==="look"?"lookHint":"controlHint") :
-        [root.t("barWheel")+" · "+root.t(root.prefs.bar.wheelAction),
-         root.t("middleAction")+" · "+root.t(root.prefs.bar.middleAction),
-         root.t("swipe")+" · "+root.display(root.prefs.playback.swipe),
-         root.t("players")+" · S",root.prefs.audio.showMixer ? root.t("mixer")+" · Shift+M" : ""].filter(Boolean).join("   ")
+    Label {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      font.family: root.theme.family
+      font.pixelSize: Style.space(15)
+      font.bold: true
+      text: root.t(root.page || "settings")
+      color: root.theme.fg
     }
   }
   Note {
     visible: root.failed || root.prefs.future || root.service.history.failed
     text: root.t(root.prefs.future ? "future" : root.failed ? "saveError" : "storageError")
   }
+
   Column {
     width: parent.width
     visible: !!root.confirmation
-    Note { text: root.confirmation ? root.t(["clear","deleteApp"].includes(root.confirmation) ? "confirm" : root.confirmation) : "" }
-    Button { text: root.t("cancel"); onClicked: root.confirmation = "" }
-    Button { text: root.t(["clear","deleteApp","clearCovers"].includes(root.confirmation) ? "confirm" : "enable"); onClicked: root.confirm() }
-  }
-  Column {
-    width: parent.width
-    visible: !root.confirmation
-    Repeater {
-      model: root.page !== "more" ? [] : ["appearance","bar","playback","priority","interruption","audio","privacy","advanced"]
-      Button {
-        required property string modelData
-        text: root.t(modelData)
-        onClicked: { root.fromMore = true; root.page = modelData }
+    spacing: Style.space(12)
+    readonly property bool deleting: ["clear","deleteApp","clearCovers"].includes(root.confirmation)
+    id: consent
+    Card {
+      pad: Style.space(12)
+      Note {
+        color: root.theme.fg
+        text: !root.confirmation ? "" : root.confirmation === "deleteApp" ? root.t("deleteAppText").replace("%1", () => root.appName)
+          : root.t({clear: "clearText", clearCovers: "clearCoversText"}[root.confirmation] || root.confirmation)
       }
     }
-    Button {
-      visible: root.page === "more" && !!root.service.current?.player?.canRaise
-      text: root.t("raise")
-      onClicked: root.service.dispatch(root.service.current,"raise")
-    }
-    Note {
-      visible: ["priority","privacy","interruption"].includes(root.page)
-      text: root.app || root.t("noPlayer")
-    }
-    Column {
+    RowLayout {
       width: parent.width
-      spacing: Style.space(12)
-      visible: root.page === "appearance"
-      Choices { key: "preset"; values: ["native", "minimal", "fusion"] }
-      Choices { key: "themeMode"; values: ["system","light","dark"] }
+      spacing: Style.space(8)
+      ActionButton {
+        theme: root.theme
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: Style.space(34)
+        fill: theme.soft
+        text: root.t("cancel")
+        onClicked: root.confirmation = ""
+      }
+      ActionButton {
+        theme: root.theme
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: Style.space(34)
+        enabled: !root.prefs.future
+        primary: true
+        fill: theme.accent
+        ink: theme.bg
+        text: root.t(consent.deleting ? "delete" : "enable")
+        onClicked: root.confirm()
+      }
+    }
+  }
+
+  Column {
+    width: parent.width
+    visible: !root.page && !root.confirmation
+    spacing: Style.space(10)
+    Card {
+      Repeater {
+        model: ["appearance","bar","playback","priority","interruption","privacy"]
+        NavRow {
+          required property string modelData
+          glyph: modelData === "appearance" ? "look" : modelData
+          caption: root.t(modelData)
+          summary: root.summary(modelData)
+          onClicked: { root.direct = false; root.page = modelData }
+        }
+      }
+    }
+    Card {
+      NavRow {
+        glyph: "shortcuts"
+        caption: root.t("shortcuts")
+        onClicked: { root.direct = false; root.page = "shortcuts" }
+      }
+      NavRow {
+        visible: !!root.service.current?.player?.canRaise
+        glyph: "raise"
+        forward: false
+        caption: root.t("raiseApp").replace("%1", () => root.appName)
+        onClicked: root.service.dispatch(root.service.current,"raise")
+      }
+    }
+  }
+
+  Column {
+    width: parent.width
+    visible: !!root.page && !root.confirmation
+    spacing: Style.space(12)
+    Note {
+      visible: ["priority","interruption","privacy"].includes(root.page)
+      text: !visible ? "" : root.page === "priority" && !root.app ? root.t("noPlayer") : root.t(root.page + "Hint")
+    }
+
+    Card {
+      visible: root.page === "appearance" && !!root.service.current
+      pad: Style.space(10)
       TrackHeader {
         width: parent.width
-        visible: !!root.service.current && root.page === "appearance"
         preview: true
         tokens: root.theme
         row: root.service.current
         artwork: visible ? root.service.artwork : null
         unknown: root.t("unknown")
       }
-      Choices { key: "artworkPolicy"; values: ["off", "local-safe", "spotify", "https"] }
-      Note {
-        text: root.t(root.service.artwork.status)
-      }
-      Button {
-        text: root.t("retry")
-        visible: root.service.artwork.failed
-        onClicked: root.service.artwork.refresh(true)
-      }
-      Button {
-        visible: root.service.artwork.policy === "off"
-        enabled: !root.prefs.future && !root.service.artwork.busy
-        text: root.t("clearCovers")
-        onClicked: root.confirmation = "clearCovers"
-      }
-      Note {
-        visible: root.service.artwork.policy === "off" && !!root.service.artwork.cacheStatus
-        text: root.service.artwork.cacheStatus ? root.t(root.service.artwork.cacheStatus) : ""
-      }
-      Choices { key: "colorMode"; values: ["theme", "dynamic"] }
     }
+    Column {
+      width: parent.width
+      spacing: Style.space(12)
+      visible: root.page === "appearance"
+      Choices { key: "preset"; values: ["fusion","native","minimal"] }
+      Choices { key: "themeMode"; values: ["system","light","dark"] }
+      Choices { key: "colorMode"; values: ["theme","dynamic"] }
+      Column {
+        width: parent.width
+        spacing: Style.space(6)
+        Choices { key: "artworkPolicy"; values: ["off","local-safe","spotify","https"] }
+        Note { text: root.t(root.service.artwork.status) }
+        Note {
+          visible: root.service.artwork.policy === "off" && !!text
+          text: root.service.artwork.cacheStatus ? root.t(root.service.artwork.cacheStatus) : ""
+        }
+      }
+      Card {
+        visible: root.service.artwork.failed || root.service.artwork.policy === "off"
+        NavRow {
+          visible: root.service.artwork.failed
+          forward: false
+          caption: root.t("retry")
+          onClicked: root.service.artwork.refresh(true)
+        }
+        NavRow {
+          visible: root.service.artwork.policy === "off"
+          enabled: !root.prefs.future && !root.service.artwork.busy
+          caption: root.t("clearCovers")
+          onClicked: root.confirmation = "clearCovers"
+        }
+      }
+    }
+
     Repeater {
-      model: root.options()
-      Preference {
+      model: root.sections()
+      Column {
+        id: section
         required property var modelData
-        readonly property string key: modelData[0]
-        theme: root.theme
+        width: parent?.width ?? 0
+        spacing: Style.space(6)
+        Heading { visible: !!text; text: section.modelData.title }
+        Card {
+          Repeater {
+            model: section.modelData.rows
+            Preference {
+              required property var modelData
+              readonly property string group: modelData[0]
+              readonly property string key: modelData[1]
+              theme: root.theme
+              enabled: !root.prefs.future && root.applies(key)
+              title: root.title(group,key)
+              value: root.read(key,group)
+              choices: modelData[2] || []
+              format: v => root.display(key,v)
+              onEdited: next => root.change(key,next,group)
+            }
+          }
+        }
+        Note { visible: !!text; text: section.modelData.note ?? "" }
+      }
+    }
+    Note {
+      visible: root.page === "interruption" && root.prefs.interruption.mode !== "disabled"
+      text: root.t(root.prefs.interruption.mode === "resume" ? "automationWarning" : "browserNote")
+    }
+    Card {
+      visible: ["priority","interruption","privacy"].includes(root.page) && !!root.prefs[root.page]?.excludedApplications?.length
+      NavRow {
+        forward: false
         enabled: !root.prefs.future
-        title: root.t(key)
-        value: root.read(key)
-        choices: typeof value === "boolean" ? [] : modelData[1]
-        format: v => root.display(v)
-        onEdited: next => root.change(key,next)
+        caption: root.t("removeExclusions")
+        summary: Commons.I18n.formatNumber(root.prefs[root.page]?.excludedApplications?.length ?? 0)
+        onClicked: root.write(root.page, "excludedApplications", [])
       }
     }
-    Note {
-      visible: root.page === "interruption"
-      text: root.t("duckWarning") + "\n" + root.t(root.prefs.interruption.mode === "resume" ? "automationWarning" : "browserNote")
-    }
-    Button {
-      visible: !!root.prefs[root.page]?.excludedApplications?.length
-      text: root.t("removeExclusions")
-      onClicked: root.write(root.page, "excludedApplications", [])
-    }
-    Button {
+    Card {
       visible: root.page === "playback"
-      text: root.t("reset")
-      onClicked: {
-        root.write("playback","follow",true)
-        root.service.select(root.service.current, "auto")
+      NavRow {
+        forward: false
+        enabled: !root.prefs.future
+        caption: root.t("reset")
+        onClicked: {
+          root.write("playback","follow",true)
+          root.service.select(root.service.current, "auto")
+        }
       }
     }
-    Button {
-      visible: root.page === "privacy" && !!root.app
-      text: root.t("deleteApp")
-      onClicked: { root.deleteTarget = root.app; root.confirmation = "deleteApp" }
-    }
-    Button {
+    Card {
       visible: root.page === "privacy"
-      text: root.t("clear")
-      onClicked: root.confirmation = "clear"
+      NavRow {
+        visible: root.prefs.privacy.historyEnabled
+        caption: root.t("history")
+        onClicked: root.page = "history"
+      }
+      NavRow {
+        visible: !!root.app
+        caption: root.t("deleteApp").replace("%1", () => root.appName)
+        onClicked: { root.deleteTarget = root.app; root.confirmation = "deleteApp" }
+      }
+      NavRow {
+        caption: root.t("clear")
+        onClicked: root.confirmation = "clear"
+      }
     }
-    Button {
-      visible: root.page === "privacy" && root.prefs.privacy.historyEnabled
-      text: root.t("history")
-      onClicked: root.page = "history"
+
+    Card {
+      visible: root.page === "shortcuts"
+      Repeater {
+        model: root.page !== "shortcuts" ? [] : [
+          ["playPause","Space / K"],["seek","← / →"],["skip","Shift + ← / →"],["volume","↑ / ↓"],["mute","M"],
+          ["players","S"],["selectPlayer","1 – 9"],["transferKey","Shift + 1 / 2"],["pin","P"]]
+          .concat(root.prefs.audio.showMixer ? [["mixer","Shift + M"]] : [], [["back","Esc"],["collapsePanel","B"]])
+        RowLayout {
+          id: keyRow
+          required property var modelData
+          width: parent?.width ?? 0
+          height: Style.space(30)
+          Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            font.family: root.theme.family
+            font.pixelSize: Style.space(13)
+            color: root.theme.fg
+            text: root.t(keyRow.modelData[0])
+          }
+          Rectangle {
+            implicitWidth: cap.implicitWidth+Style.space(14)
+            implicitHeight: Style.space(21)
+            radius: Style.space(root.theme.nativeStyle ? 2 : 5)
+            border.color: root.theme.line
+            color: root.theme.soft
+            Label {
+              id: cap
+              anchors.centerIn: parent
+              font.pixelSize: Style.space(11)
+              color: root.theme.fg
+              text: keyRow.modelData[1]
+            }
+          }
+        }
+      }
     }
-    Note {
-      visible: root.page === "advanced"
-      text: root.t("diagnostics").arg(root.service.players.length)
-    }
+
     Note {
       visible: root.page === "history" && !root.service.history.rows.length
       text: root.t("noHistory")
     }
-    ListView {
-      visible: root.page === "history"
-      width: parent.width
-      height: Style.space(220)
-      clip: true
-      activeFocusOnTab: true
-      model: visible ? root.service.history.rows.slice().reverse() : []
-      delegate: Label {
-        required property var modelData
-        width: ListView.view.width
-        height: Style.space(30)
-        color: root.theme.fg
-        font.family: root.theme.family
-        text: [modelData.artist, modelData.title].filter(Boolean).join(" — ")
+    Card {
+      visible: root.page === "history" && !!root.service.history.rows.length
+      ListView {
+        id: recent
+        width: parent.width
+        height: Math.min(6,count)*Style.space(44)
+        clip: true
+        activeFocusOnTab: true
+        model: root.page === "history" ? root.service.history.rows.slice().reverse() : []
+        delegate: Item {
+          id: played
+          required property var modelData
+          width: recent.width
+          height: Style.space(44)
+          Column {
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            Label {
+              width: parent.width
+              color: root.theme.fg
+              font.family: root.theme.family
+              font.pixelSize: Style.space(13)
+              text: played.modelData.title
+            }
+            Label {
+              width: parent.width
+              color: root.theme.dim
+              font.family: root.theme.family
+              font.pixelSize: Style.space(11)
+              text: [played.modelData.artist, played.modelData.app].filter(Boolean).join(" · ")
+            }
+          }
+        }
       }
     }
   }

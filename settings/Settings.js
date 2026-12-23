@@ -42,7 +42,7 @@ function validate(raw) {
       wheelAction: choice(s.bar?.wheelAction, ["track", "none", "volume"]),
       middleAction: choice(s.bar?.middleAction, ["mute", "next"]),
       compactBar: s.bar?.compactBar === true,
-      primaryAction: choice(s.bar?.primaryAction, ["playPause", "panel"])
+      primaryAction: choice(s.bar?.primaryAction, ["auto", "playPause", "panel"])
     }),
     playback: {
       follow: s.playback?.follow !== false,
