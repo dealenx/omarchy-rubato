@@ -505,7 +505,8 @@ ShellRoot {
     first.y = 0
     fixture.trackAlbum = "Low Light Atlas"
     fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
-    browser.trackTitle = "A field recording workshop"
+    fixture.identity = "Spotify"
+    browser.trackTitle = "Building a warm pad from scratch"
     service.update("appearance", "colorMode", "dynamic")
     if (Quickshell.env("RUBATO_SHOT") !== "1") service.update("appearance", "preset", Quickshell.env("RUBATO_SHOT"))
     first.x = Qt.binding(() => Math.round((surface.width - first.width) / 2))

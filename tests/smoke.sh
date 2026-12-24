@@ -117,6 +117,8 @@ ART
       export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"
       mkdir -p "$HOME/Music" "$XDG_CONFIG_HOME"
       cp tests/cover.png "$HOME/Music/album.png"
+      mkdir -p "$HOME/.local/state/omarchy/current"
+      ln -s "$OMARCHY_PATH/themes/${RUBATO_THEME:-jade-horse}" "$HOME/.local/state/omarchy/current/theme"
       printf 'output * mode 3200x1800 scale 2\n' > "$work/sway.conf"
       unset QT_QUICK_BACKEND
       export QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 ;;

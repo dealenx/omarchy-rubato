@@ -88,7 +88,10 @@ bash tests/smoke.sh --benchmark 30
   Prefix a page with shot- to capture documentation images, for example
   `--panel /tmp/player.png shot-player`. Pages include player, players and
   any settings page. A fourth argument selects a style. These use a fictional
-  library, the generated tests/cover.png and Mesa software rendering.
+  library, tests/cover.png and Mesa software rendering. Set RUBATO_THEME to
+  a stock Omarchy theme name to change the colors; the default is jade-horse.
+  The photos in the images are CC0, from Wikimedia Commons: Lofoten by
+  Johannes Groll, and a Schmidt synthesizer by Klaus P. Rausch, recolored.
   Other screenshot arguments include native, minimal, settings, privacy,
   interruption and mixer. Missing Hyprland and desktop portal messages are
   expected in isolation. QML warnings and errors fail the run.
