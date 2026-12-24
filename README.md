@@ -1,8 +1,14 @@
-# Rubato
+<p align="center">
+  <img src="docs/logo.svg" width="112" alt="">
+</p>
 
-**A media controller and mixer for the Omarchy bar.**
+<h1 align="center">Rubato</h1>
 
-![Rubato playing Northern Lines, with its panel open below the Omarchy bar](preview.png)
+<p align="center"><strong>A media controller and mixer for the Omarchy bar.</strong></p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="860" alt="Rubato opens from the bar, turns Spotify down in the mixer, moves playback to a YouTube video in one click, then shows its three styles and follows five Omarchy themes">
+</p>
 
 Keep Spotify pinned while you browse, hand playback over to a video, or turn
 down one application without touching the others.
@@ -77,7 +83,7 @@ hides when there are no eligible players. You can still open settings with
 ### Switch players
 
 <p align="center">
-  <img src="docs/players.png" width="420" alt="Players drawer with Harmonic playing, Chromium paused and a button to play Chromium and pause Harmonic">
+  <img src="docs/players.png" width="420" alt="Players drawer with Spotify playing, a YouTube video paused in Chromium and a button to play Chromium and pause Spotify">
 </p>
 
 Open **Players**. Click a row to select it without changing playback.
@@ -85,7 +91,7 @@ The play or pause button beside a row controls just that player. Unpin
 before switching.
 
 To move from music to a tutorial in one click, choose **Play Chromium &
-pause Harmonic** in the example above. Rubato waits up to two seconds for
+pause Spotify** in the example above. Rubato waits up to two seconds for
 each player to confirm its part. If either step times out, check both
 rows. Rubato won't retry the pause or automatically restart the music
 after a manual handoff.
