@@ -42,7 +42,7 @@ to take the accent and a soft glow from the cover instead.
 
 ## Install
 
-**1.0.0-rc.3 is in testing.** This command installs the repository's default
+**1.0.0-rc.4 is in testing.** This command installs the repository's default
 branch. It won't pick up an unpublished development build.
 
 ```sh
@@ -143,7 +143,8 @@ Open **…** and pick a page. Changes apply immediately.
 
 - **Appearance.** Choose a style, theme and colors, and how Fusion shows
   covers. Light and Dark affect the panel alone. The bar always matches Omarchy.
-- **Bar.** Choose what the bar shows and what the mouse does. One display
+- **Bar.** Choose what the bar shows and what the mouse does. **Title only**
+  hides the cover and buttons, and **Title opacity** softens the text. One display
   can have its own layout. The widget never takes more than a seventh of
   the display, and vertical bars use an icon.
 - **Playback.** Follow new playback or stay on your choice, set the seek

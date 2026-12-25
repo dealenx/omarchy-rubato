@@ -73,6 +73,7 @@ function clock(seconds) {
 // Width is the conservative screen budget in logical, unscaled theme units.
 function mode(requested, width, vertical) {
   if (vertical || width < 88 || requested === "icon") return "icon"
+  if (requested === "title") return "title"
   if (width < 150 || requested === "compact") return "compact"
   if (width < 226 || requested === "artwork") return "artwork"
   return "full"

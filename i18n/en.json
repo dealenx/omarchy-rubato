@@ -12,7 +12,7 @@
   "privacy": "History and privacy",
   "preset": "Style", "colorMode": "Colors", "artworkAccent": "Accent from cover",
   "artworkPolicy": "Artwork", "mode": "Mode",
-  "maxWidth": "Widest size", "showPaused": "Keep visible when paused", "wheelAction": "Scroll", "primaryAction": "Left click",
+  "maxWidth": "Widest size", "textOpacity": "Title opacity", "showPaused": "Keep visible when paused", "wheelAction": "Scroll", "primaryAction": "Left click",
   "seekStepSeconds": "Seek step", "selectionProtectionSeconds": "Keep my choice for",
   "applications": "Priority", "excludedApplications": "Exclude this app",
   "browserTrigger": "Browsers interrupt", "resumeDelayMs": "Resume after",
@@ -82,6 +82,6 @@
   "deleteAppText": "Delete all %1 listening history? This can’t be undone.",
   "clearCoversText": "Delete every cached cover? Rubato can load them again later.",
   "mouseHint": "Automatic opens the panel from an icon or compact title, and plays or pauses otherwise. Right-click does the opposite.",
-  "size_adaptive": "Fit the display", "size_icon": "Icon only", "size_compact": "Title and play button",
+  "size_adaptive": "Fit the display", "size_icon": "Icon only", "size_title": "Title only", "size_compact": "Title and play button",
   "size_artwork": "Cover and title", "size_full": "Cover and controls"
 }

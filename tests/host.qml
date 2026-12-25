@@ -201,6 +201,21 @@ ShellRoot {
             root.check(!widget.opened && fixture.playbackState !== state, "play button works through the bar")
             click(widget.labelItem, Qt.RightButton)
             root.check(!widget.opened && fixture.playbackState === state, "title right click toggles playback")
+            service.update("bar", "mode", "title")
+            service.update("bar", "textOpacity", 55)
+            break
+          }
+          case 21: {
+            const input = inputFactory.createObject(root)
+            const click = button => input.mouseClick(widget.labelItem, widget.labelItem.width/2, widget.labelItem.height/2, button, 0, 1)
+            root.check(widget.mode === "title" && widget.labelItem.visible && !widget.coverItem.visible
+              && !widget.playItem.visible, "title only")
+            root.check(Math.abs(widget.labelItem.opacity - 0.55) < 0.01, "title opacity")
+            const state = fixture.playbackState
+            click(Qt.LeftButton)
+            root.check(!widget.opened && fixture.playbackState !== state, "title only click toggles playback")
+            click(Qt.RightButton)
+            root.check(widget.opened, "title only right click opens the panel")
             console.log("RUBATO_PASS installed bar")
             Qt.quit()
           }

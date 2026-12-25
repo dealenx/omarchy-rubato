@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
@@ -99,15 +98,6 @@ PanelWindow { // qmllint disable uncreatable-type
     transformOrigin: popup.vertical ? (popup.fromEnd ? Item.Right : Item.Left) : popup.fromEnd ? Item.Bottom : Item.Top
     opacity: popup.reveal
     scale: 0.97+0.03*popup.reveal
-    RectangularShadow {
-      anchors.fill: parent
-      visible: panel.visuals.fusion && GraphicsInfo.api !== GraphicsInfo.Software
-      radius: panel.visuals.radius
-      blur: Style.space(24)
-      offset: Qt.vector2d(0,Style.space(8))
-      cached: true
-      color: "#22000000"
-    }
     Item {
       id: revealClip
       readonly property real fraction: 0.1+0.9*popup.reveal

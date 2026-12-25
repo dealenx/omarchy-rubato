@@ -143,7 +143,7 @@ Ui.BarWidget {
       accent: tokens.accent
       motion: tokens.motion
       anchors.verticalCenter: parent.verticalCenter
-      visible: root.mode !== "icon" && root.budget >= Style.space(115)
+      visible: root.mode !== "icon" && root.mode !== "title" && root.budget >= Style.space(115)
       width: Math.min(root.barSize,Style.space(19))
       height: width
       radius: tokens.corner(3)
@@ -169,6 +169,7 @@ Ui.BarWidget {
         (barCover.visible ? barCover.width+parent.spacing : 0)-(transport.visible ? transport.width+parent.spacing : 0)-
         (pin.visible ? pin.width+parent.spacing : 0)-Style.space(20)))
       color: tokens.fg
+      opacity: (root.prefs.textOpacity ?? 100) / 100
       font.family: tokens.family
       font.pixelSize: Style.space(12)
       font.bold: true
