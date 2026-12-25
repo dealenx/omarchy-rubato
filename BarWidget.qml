@@ -39,6 +39,7 @@ Ui.BarWidget {
   readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
   readonly property var coverItem: cover
+  readonly property alias markItem: discMark
   readonly property alias labelItem: label
   readonly property alias playItem: transport.playItem
   readonly property alias panel: popup.item
@@ -198,29 +199,28 @@ Ui.BarWidget {
           }
         }
       }
-      // The mark sits outside the rotation: bars turning with the record read
-      // as a smudge. A soft shadow keeps white ink readable on a pale cover
-      // without a veil over the artwork. With no cover the placeholder tile
+      // The mark rides the record: it follows the cover's own angle instead of
+      // running a second animation that could drift out of step. It is drawn
+      // smaller and translucent so the artwork still reads through it, with a
+      // soft shadow for a pale cover. With no cover the placeholder tile
       // already draws its own wave, so this one would double it.
-      Item {
+      Rubato.Glyph {
+        id: discMark
         anchors.centerIn: parent
         visible: discCover.item?.ready ?? false
-        width: parent.width * 0.62
+        width: parent.width * 0.53
         height: width
+        rotation: discCover.item?.rotation ?? 0
+        opacity: 0.8
+        name: "wave"
+        weight: 3
+        ink: "white"
         layer.enabled: true
         layer.effect: MultiEffect {
           shadowEnabled: true
           shadowColor: Qt.alpha("black",0.85)
           shadowBlur: 0.6
           shadowVerticalOffset: 0
-        }
-        Rubato.Glyph {
-          anchors.centerIn: parent
-          name: "wave"
-          weight: 3
-          ink: "white"
-          width: parent.width
-          height: width
         }
       }
     }

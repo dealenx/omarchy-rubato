@@ -240,6 +240,8 @@ ShellRoot {
             if (!widget.coverItem.ready && root.waits < 20) { root.waits += 1; step -= 1; break }
             root.check(widget.coverItem.ready && widget.coverItem.rotation !== root.angle,
               "the disc turns while a cover plays")
+            root.check(Math.abs(widget.markItem.rotation - widget.coverItem.rotation) < 0.01 && widget.markItem.visible,
+              "the mark rides the record")
             break
           case 25: {
             const input = inputFactory.createObject(root)
