@@ -42,7 +42,7 @@ to take the accent and a soft glow from the cover instead.
 
 ## Install
 
-**1.0.0-rc.3 is in testing.** This command installs the repository's default
+**1.0.0-rc.4 is in testing.** This command installs the repository's default
 branch. It won't pick up an unpublished development build.
 
 ```sh
