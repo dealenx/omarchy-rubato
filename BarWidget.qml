@@ -182,6 +182,7 @@ Ui.BarWidget {
           circle: true
           artwork: root.mediaService?.artwork ?? null
           accent: tokens.accent
+          motion: tokens.motion
           // A full turn every 12 seconds: reads as playing without distracting.
           // Paused mid-turn, a record waits there instead of snapping upright.
           // Without a cover the tile draws its own mark and only that turns.
@@ -243,7 +244,7 @@ Ui.BarWidget {
     Rubato.Glyph {
       id: pin
       anchors.verticalCenter: parent.verticalCenter
-      visible: !!root.mediaService?.selection.pinned && root.mode !== "icon"
+      visible: !!root.mediaService?.selection.pinned && root.mode !== "icon" && !root.disc
       name: "pin"
       ink: tokens.accent
       width: Style.space(13)
