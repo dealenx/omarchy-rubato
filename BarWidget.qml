@@ -25,13 +25,12 @@ Ui.BarWidget {
   readonly property int budget: Math.min(Style.space(Math.max(32, Math.min(480, Number(geometry.maxWidth) || 260))),
     Math.floor((window?.screen?.width || 1920) / 7))
   readonly property string mode: Model.mode(prefs.compactBar && geometry.mode !== "icon" ? "compact" : geometry.mode, budget / Style.space(100) * 100, vertical)
-  // Without a title to click, or with a play button beside it, a plain click
-  // opens the panel. The other button always does the opposite.
   readonly property bool disc: mode === "disc"
-  // The disc shows a play/pause mark, so its left click plays or pauses like
-  // the wide layouts do; the icon has no such mark and opens the panel.
+  // Without a title to click, or with a play button beside it, a plain click
+  // opens the panel. The disc carries the equalizer mark rather than a control,
+  // so it reads like the icon here. The other button always does the opposite.
   readonly property bool clickOpens: prefs.primaryAction === "panel"
-    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
+    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact" || disc))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
   Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true; barInk: root.bar?.barForeground ?? "transparent" }
@@ -184,9 +183,12 @@ Ui.BarWidget {
           accent: tokens.accent
           // A full turn every 12 seconds: reads as playing without distracting.
           // Paused mid-turn, a record waits there instead of snapping upright.
+          // The placeholder has nothing to turn, and a tilted equalizer reads
+          // as a broken icon, so the spin waits for a decoded cover.
           RotationAnimation on rotation {
             running: true
-            paused: !(root.visible && tokens.motion && (root.session?.playing ?? false))
+            paused: !(root.visible && tokens.motion && (root.session?.playing ?? false)
+              && (discCover.item?.ready ?? false))
             from: 0
             to: 360
             duration: 12000
@@ -196,12 +198,14 @@ Ui.BarWidget {
           }
         }
       }
-      // The state sits outside the rotation: a mark turning with the record
-      // reads as a smudge. A soft shadow keeps a white glyph readable on a
-      // pale cover without a heavy veil over the artwork.
+      // The mark sits outside the rotation: bars turning with the record read
+      // as a smudge. A soft shadow keeps white ink readable on a pale cover
+      // without a veil over the artwork. With no cover the placeholder tile
+      // already draws its own wave, so this one would double it.
       Item {
         anchors.centerIn: parent
-        width: parent.width * 0.6
+        visible: discCover.item?.ready ?? false
+        width: parent.width * 0.62
         height: width
         layer.enabled: true
         layer.effect: MultiEffect {
@@ -212,7 +216,8 @@ Ui.BarWidget {
         }
         Rubato.Glyph {
           anchors.centerIn: parent
-          name: root.session?.playing ? "pause" : "play"
+          name: "wave"
+          weight: 3
           ink: "white"
           width: parent.width
           height: width

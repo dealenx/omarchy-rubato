@@ -144,10 +144,12 @@ Open **…** and pick a page. Changes apply immediately.
 - **Appearance.** Choose a style, theme and colors, and how Fusion shows
   covers. Light and Dark affect the panel alone. The bar always matches Omarchy.
 - **Bar.** Choose what the bar shows and what the mouse does. **Cover only**
-  turns the artwork in place, like a record, and stops it while paused or when
-  animations are off. **Title only** hides the cover and buttons, and **Title
-  opacity** softens the text. One display can have its own layout. The widget
-  never takes more than a seventh of the display, and vertical bars use an icon.
+  turns the artwork in place, like a record, stops it while paused or when
+  animations are off, and keeps the equalizer mark over a loaded cover. With no
+  cover it shows the plain equalizer tile instead, still. **Title only** hides
+  the cover and buttons, and **Title opacity** softens the text. One display can
+  have its own layout. The widget never takes more than a seventh of the
+  display, and vertical bars use an icon.
 - **Playback.** Follow new playback or stay on your choice, set the seek
   step and show or hide the mixer.
 - **Session priority.** Give a player priority or exclude an application.
