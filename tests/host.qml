@@ -228,19 +228,19 @@ ShellRoot {
               && widget.implicitWidth === widget.barSize, "cover only disc")
             // A placeholder must not spin: a tilted equalizer reads as broken.
             fixture.playbackState = 1
-            root.angle = widget.coverItem.rotation
+            root.angle = widget.coverItem.angle
             break
           case 23:
-            root.check(!widget.coverItem.ready && widget.coverItem.rotation === root.angle,
+            root.check(!widget.coverItem.ready && widget.coverItem.angle === root.angle,
               "the placeholder does not turn")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
             break
           case 24:
             // The cover helper rewrites the image in a separate process.
             if (!widget.coverItem.ready && root.waits < 20) { root.waits += 1; step -= 1; break }
-            root.check(widget.coverItem.ready && widget.coverItem.rotation !== root.angle,
+            root.check(widget.coverItem.ready && widget.coverItem.angle !== root.angle,
               "the disc turns while a cover plays")
-            root.check(Math.abs(widget.markItem.rotation - widget.coverItem.rotation) < 0.01 && widget.markItem.visible,
+            root.check(Math.abs(widget.markItem.rotation - widget.coverItem.angle) < 0.01 && widget.markItem.visible,
               "the mark rides the record")
             break
           case 25: {
@@ -261,11 +261,11 @@ ShellRoot {
             fixture.playbackState = 2
             break
           case 27: {
-            root.angle = widget.coverItem.rotation
+            root.angle = widget.coverItem.angle
             break
           }
           case 28:
-            root.check(widget.coverItem.rotation === root.angle, "a paused disc stops where it was")
+            root.check(widget.coverItem.angle === root.angle, "a paused disc stops where it was")
             fixture.playbackState = 1
             console.log("RUBATO_PASS installed bar")
             Qt.quit()

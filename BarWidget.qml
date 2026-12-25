@@ -185,8 +185,10 @@ Ui.BarWidget {
           // A full turn every 12 seconds: reads as playing without distracting.
           // Paused mid-turn, a record waits there instead of snapping upright.
           // The placeholder has nothing to turn, and a tilted equalizer reads
-          // as a broken icon, so the spin waits for a decoded cover.
-          RotationAnimation on rotation {
+          // as a broken icon, so the spin waits for a decoded cover. The turn
+          // goes to the artwork, not to the tile, so the circle's antialiased
+          // rim is drawn once instead of being resampled every frame.
+          RotationAnimation on angle {
             running: true
             paused: !(root.visible && tokens.motion && (root.session?.playing ?? false)
               && (discCover.item?.ready ?? false))
@@ -210,7 +212,7 @@ Ui.BarWidget {
         visible: discCover.item?.ready ?? false
         width: parent.width * 0.53
         height: width
-        rotation: discCover.item?.rotation ?? 0
+        rotation: discCover.item?.angle ?? 0
         opacity: 0.8
         name: "wave"
         weight: 3

@@ -12,6 +12,10 @@ Rectangle {
   property bool motion: true
   // The bar's disc layout shows the cover as a record, not as a small tile.
   property bool circle: false
+  // Degrees for the cover image to turn. The mask stays still: rotating an
+  // already-masked layer resamples its antialiased edge every frame, and the
+  // circle's rim crawls and stair-steps.
+  property real angle: 0
   property color accent: Commons.Color.accent
   readonly property bool ready: coverImage.status === Image.Ready
   readonly property real aspect: ready && coverImage.sourceSize.height > 0
@@ -33,40 +37,53 @@ Rectangle {
     radius: tile.radius
     color: "white"
   }
-  Image {
-    id: coverImage
-    // The helper limits both dimensions to 512px. The panel gives landscape
-    // covers a tile with their own ratio. Small square tiles crop to fill.
+  // A static frame owns the mask; the cover turns inside it. Rotating the
+  // masked layer instead would resample its antialiased rim every frame and
+  // make the circle crawl.
+  Item {
+    id: frame
     anchors.fill: parent
-    source: tile.source
-    asynchronous: true
-    onStatusChanged: {
-      if (status !== Image.Ready && status !== Image.Error) return
-      const owner = tile.artwork
-      if (!owner || !tile.source) return
-      const ticket = owner.generation
-      const path = tile.source
-      const ok = status === Image.Ready
-      Qt.callLater(function() { owner?.reportDecode(ticket, path, ok) })
-    }
-    cache: false
-    mipmap: true
-    fillMode: Image.PreserveAspectCrop
-    opacity: tile.ready ? 1 : 0
-    Behavior on opacity {
-      enabled: tile.motion && tile.ready && tile.visible
-      NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
-    }
     layer.enabled: tile.rounded
     layer.textureSize: tile.texture
     layer.smooth: true
     layer.effect: MultiEffect {
-      // The mask is a plain circle, so it is cut at half coverage: a wider
-      // spread blurs the edge into the blur ring a small disc cannot spare.
+      // The same cut the shell's own round avatar uses: everything below half
+      // coverage is dropped, everything above kept, with the mask's own
+      // antialiased rim as the transition.
       maskEnabled: true
       maskThresholdMin: 0.5
       maskSpreadAtMin: 1.0
       maskSource: mask
+    }
+    Image {
+      id: coverImage
+      // The helper limits both dimensions to 512px. The panel gives landscape
+      // covers a tile with their own ratio. Small square tiles crop to fill.
+      anchors.fill: parent
+      // The square covers its own incircle at every angle, so the mask never
+      // reveals a gap behind the turn.
+      rotation: tile.angle
+      source: tile.source
+      asynchronous: true
+      onStatusChanged: {
+        if (status !== Image.Ready && status !== Image.Error) return
+        const owner = tile.artwork
+        if (!owner || !tile.source) return
+        const ticket = owner.generation
+        const path = tile.source
+        const ok = status === Image.Ready
+        Qt.callLater(function() { owner?.reportDecode(ticket, path, ok) })
+      }
+      cache: false
+      mipmap: true
+      fillMode: Image.PreserveAspectCrop
+      opacity: tile.ready ? 1 : 0
+      // Enabled without waiting for `ready`: the value it animates is the one
+      // `ready` flips, and a Behavior armed by the same change never runs.
+      Behavior on opacity {
+        enabled: tile.motion && tile.visible
+        NumberAnimation { duration: Style.duration(240); easing.type: Easing.OutCubic }
+      }
     }
   }
   radius: circle ? width / 2 : width * 0.12
