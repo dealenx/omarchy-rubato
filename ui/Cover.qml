@@ -17,11 +17,19 @@ Rectangle {
   readonly property real aspect: ready && coverImage.sourceSize.height > 0
     ? coverImage.sourceSize.width / coverImage.sourceSize.height : 1
   readonly property bool rounded: ready && radius > 0 && visible && GraphicsInfo.api !== GraphicsInfo.Software
+  // A layer rasterizes at logical pixels unless told otherwise, and a 20px
+  // circle drawn that way stair-steps on a scaled display. Both the mask and
+  // the masked image are rendered at device resolution instead.
+  readonly property size texture: Qt.size(Math.ceil(width * Screen.devicePixelRatio),
+    Math.ceil(height * Screen.devicePixelRatio))
   Rectangle {
     id: mask
     anchors.fill: parent
     visible: false
+    antialiasing: true
     layer.enabled: tile.rounded
+    layer.textureSize: tile.texture
+    layer.smooth: true
     radius: tile.radius
     color: "white"
   }
@@ -50,10 +58,14 @@ Rectangle {
       NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
     }
     layer.enabled: tile.rounded
+    layer.textureSize: tile.texture
+    layer.smooth: true
     layer.effect: MultiEffect {
+      // The mask is a plain circle, so it is cut at half coverage: a wider
+      // spread blurs the edge into the blur ring a small disc cannot spare.
       maskEnabled: true
-      maskThresholdMin: 0.3
-      maskSpreadAtMin: 0.3
+      maskThresholdMin: 0.5
+      maskSpreadAtMin: 1.0
       maskSource: mask
     }
   }
@@ -63,6 +75,9 @@ Rectangle {
   Rectangle {
     anchors.fill: parent
     radius: tile.radius
+    // A rounded Rectangle is aliased unless it asks for smoothing, which a
+    // 20px circle shows at once.
+    antialiasing: true
     visible: !tile.ready
     color: Qt.alpha(tile.accent,0.16)
     Glyph {
@@ -74,6 +89,7 @@ Rectangle {
   Rectangle {
     anchors.fill: parent
     radius: tile.radius
+    antialiasing: true
     color: "transparent"
     border.width: tile.width > 30 ? 1 : 0
     border.color: "#14ffffff"

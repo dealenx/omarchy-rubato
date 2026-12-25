@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import qs.Ui as Ui
@@ -27,8 +28,10 @@ Ui.BarWidget {
   // Without a title to click, or with a play button beside it, a plain click
   // opens the panel. The other button always does the opposite.
   readonly property bool disc: mode === "disc"
+  // The disc shows a play/pause mark, so its left click plays or pauses like
+  // the wide layouts do; the icon has no such mark and opens the panel.
   readonly property bool clickOpens: prefs.primaryAction === "panel"
-    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact" || disc))
+    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
   Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true; barInk: root.bar?.barForeground ?? "transparent" }
@@ -166,27 +169,53 @@ Ui.BarWidget {
     }
     // The disc exists only in its own layout: the animation is never created
     // for the wide sizes, so nothing turns behind a hidden cover.
-    Loader {
-      id: discCover
+    Item {
       anchors.verticalCenter: parent.verticalCenter
-      active: root.disc
-      sourceComponent: Rubato.Cover {
-        width: Math.min(root.barSize,Style.space(21))
+      visible: root.disc
+      width: Math.min(root.barSize,Style.space(21))
+      height: width
+      Loader {
+        id: discCover
+        anchors.fill: parent
+        active: root.disc
+        sourceComponent: Rubato.Cover {
+          circle: true
+          artwork: root.mediaService?.artwork ?? null
+          accent: tokens.accent
+          // A full turn every 12 seconds: reads as playing without distracting.
+          // Paused mid-turn, a record waits there instead of snapping upright.
+          RotationAnimation on rotation {
+            running: true
+            paused: !(root.visible && tokens.motion && (root.session?.playing ?? false))
+            from: 0
+            to: 360
+            duration: 12000
+            loops: Animation.Infinite
+            easing.type: Easing.Linear
+            direction: RotationAnimation.Clockwise
+          }
+        }
+      }
+      // The state sits outside the rotation: a mark turning with the record
+      // reads as a smudge. A soft shadow keeps a white glyph readable on a
+      // pale cover without a heavy veil over the artwork.
+      Item {
+        anchors.centerIn: parent
+        width: parent.width * 0.6
         height: width
-        circle: true
-        artwork: root.mediaService?.artwork ?? null
-        accent: tokens.accent
-        // A full turn every 12 seconds: reads as playing without distracting.
-        // Paused mid-turn, a record waits there instead of snapping upright.
-        RotationAnimation on rotation {
-          running: true
-          paused: !(root.visible && tokens.motion && (root.session?.playing ?? false))
-          from: 0
-          to: 360
-          duration: 12000
-          loops: Animation.Infinite
-          easing.type: Easing.Linear
-          direction: RotationAnimation.Clockwise
+        layer.enabled: true
+        layer.effect: MultiEffect {
+          shadowEnabled: true
+          shadowColor: Qt.alpha("black",0.85)
+          shadowBlur: 0.6
+          shadowVerticalOffset: 0
+        }
+        Rubato.Glyph {
+          anchors.centerIn: parent
+          name: root.session?.playing ? "pause" : "play"
+          ink: "white"
+          width: parent.width
+          height: width
         }
       }
     }

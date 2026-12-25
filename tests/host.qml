@@ -233,10 +233,11 @@ ShellRoot {
             const input = inputFactory.createObject(root)
             const state = fixture.playbackState
             input.mouseClick(widget, widget.width/2, widget.height/2, Qt.LeftButton, 0, 1)
-            root.check(widget.opened && fixture.playbackState === state, "disc click opens the panel")
-            widget.close()
+            root.check(!widget.opened && fixture.playbackState !== state, "disc click plays or pauses")
+            const toggled = fixture.playbackState
             input.mouseClick(widget, widget.width/2, widget.height/2, Qt.RightButton, 0, 1)
-            root.check(!widget.opened && fixture.playbackState !== state, "disc right click toggles playback")
+            root.check(widget.opened && fixture.playbackState === toggled, "disc right click opens the panel")
+            widget.close()
             service.update("bar", "mode", "adaptive")
             break
           }

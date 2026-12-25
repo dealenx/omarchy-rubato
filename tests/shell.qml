@@ -101,7 +101,7 @@ ShellRoot {
     input.mouseClick(first,40,10,Qt.MiddleButton,0,1)
     check(fixture.volume===0,"middle mute")
     first.close()
-    for (const mode of ["icon","disc","compact"]) {
+    for (const mode of ["icon","compact"]) {
       service.update("bar","mode",mode)
       const state = fixture.playbackState
       input.mouseClick(first,4,14,Qt.LeftButton,0,1)
