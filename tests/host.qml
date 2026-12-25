@@ -226,20 +226,20 @@ ShellRoot {
             root.check(widget.mode === "disc" && widget.coverItem.visible && widget.coverItem.circle
               && !widget.labelItem.visible && !widget.playItem.visible
               && widget.implicitWidth === widget.barSize, "cover only disc")
-            // A placeholder must not spin: a tilted equalizer reads as broken.
             fixture.playbackState = 1
             root.angle = widget.coverItem.angle
             break
           case 23:
-            root.check(!widget.coverItem.ready && widget.coverItem.angle === root.angle,
-              "the placeholder does not turn")
+            // With no cover the tile's own mark turns instead of the artwork.
+            root.check(!widget.coverItem.ready && widget.coverItem.angle !== root.angle,
+              "the mark turns without a cover")
             fixture.trackArtUrl = "file://" + Quickshell.env("HOME") + "/Music/album.png"
             break
           case 24:
             // The cover helper rewrites the image in a separate process.
             if (!widget.coverItem.ready && root.waits < 20) { root.waits += 1; step -= 1; break }
             root.check(widget.coverItem.ready && widget.coverItem.angle !== root.angle,
-              "the disc turns while a cover plays")
+              "the cover turns while a cover plays")
             root.check(Math.abs(widget.markItem.rotation - widget.coverItem.angle) < 0.01 && widget.markItem.visible,
               "the mark rides the record")
             break

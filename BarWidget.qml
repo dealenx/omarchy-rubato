@@ -184,14 +184,12 @@ Ui.BarWidget {
           accent: tokens.accent
           // A full turn every 12 seconds: reads as playing without distracting.
           // Paused mid-turn, a record waits there instead of snapping upright.
-          // The placeholder has nothing to turn, and a tilted equalizer reads
-          // as a broken icon, so the spin waits for a decoded cover. The turn
-          // goes to the artwork, not to the tile, so the circle's antialiased
-          // rim is drawn once instead of being resampled every frame.
+          // Without a cover the tile draws its own mark and only that turns.
+          // The turn goes to the artwork, not to the tile, so the circle's
+          // antialiased rim is drawn once instead of being resampled per frame.
           RotationAnimation on angle {
             running: true
-            paused: !(root.visible && tokens.motion && (root.session?.playing ?? false)
-              && (discCover.item?.ready ?? false))
+            paused: !(root.visible && tokens.motion && (root.session?.playing ?? false))
             from: 0
             to: 360
             duration: 12000

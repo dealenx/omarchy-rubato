@@ -101,6 +101,9 @@ Rectangle {
       // On a wide banner the mark moves right, clear of the title.
       x: tile.width > tile.height*1.6 ? tile.width-width-tile.height*0.2 : (tile.width-width)/2
       y: tile.width > tile.height*1.6 ? tile.height*0.16 : (tile.height-height)/2
+      // The tile itself stays put; on the disc the mark turns instead, so a
+      // track with no cover still reads as playing.
+      rotation: tile.angle
       width: Math.min(parent.width,parent.height) * 0.52; height: width; name: "wave"; ink: tile.accent }
   }
   Rectangle {
