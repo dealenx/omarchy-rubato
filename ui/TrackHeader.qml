@@ -3,7 +3,6 @@ import QtQuick
 import "Palette.js" as Palette
 import "../media/SessionModel.js" as Model
 import QtQuick.Controls as Controls
-import QtQuick.Effects
 import qs.Commons
 
 Item {
@@ -46,15 +45,6 @@ Item {
   signal swipe(var captured, string action)
   implicitHeight: hero ? heroHeight-tokens.vertical : stacked ? cover.height+gap+info.height : Math.max(cover.height, info.height)
 
-  RectangularShadow {
-    anchors.fill: cover
-    radius: cover.radius
-    blur: Style.space(16)
-    offset: Qt.vector2d(0,Style.space(5))
-    color: "#33000000"
-    visible: !header.preview && !header.hero && !header.tokens.nativeStyle && GraphicsInfo.api !== GraphicsInfo.Software
-    cached: true
-  }
   Cover {
     id: cover
     width: header.hero ? header.width+2*(header.tokens.inset-header.tokens.frame) : Math.min(header.width, header.landscape ?
