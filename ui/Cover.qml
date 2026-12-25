@@ -10,6 +10,8 @@ Rectangle {
   required property var artwork
   readonly property string source: artwork?.image ?? ""
   property bool motion: true
+  // The bar's disc layout shows the cover as a record, not as a small tile.
+  property bool circle: false
   property color accent: Commons.Color.accent
   readonly property bool ready: coverImage.status === Image.Ready
   readonly property real aspect: ready && coverImage.sourceSize.height > 0
@@ -55,7 +57,7 @@ Rectangle {
       maskSource: mask
     }
   }
-  radius: width * 0.12
+  radius: circle ? width / 2 : width * 0.12
   color: "transparent"
 
   Rectangle {

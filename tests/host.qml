@@ -14,6 +14,7 @@ ShellRoot {
   property var bar
   property var published: null
   property bool sessionLocked: false
+  property real angle: 0
   property var bootIntro: null
   property var settings: ({id: plugin})
   function pluginShellForId(id) { return id === plugin ? facade : null }
@@ -216,9 +217,44 @@ ShellRoot {
             root.check(!widget.opened && fixture.playbackState !== state, "title only click toggles playback")
             click(Qt.RightButton)
             root.check(widget.opened, "title only right click opens the panel")
+            widget.close()
+            service.update("bar", "mode", "disc")
+            break
+          }
+          case 22:
+            root.check(widget.mode === "disc" && widget.coverItem.visible && widget.coverItem.circle
+              && !widget.labelItem.visible && !widget.playItem.visible
+              && widget.implicitWidth === widget.barSize, "cover only disc")
+            fixture.playbackState = 1
+            root.angle = widget.coverItem.rotation
+            break
+          case 23: {
+            root.check(widget.coverItem.rotation !== root.angle, "the disc turns while playing")
+            const input = inputFactory.createObject(root)
+            const state = fixture.playbackState
+            input.mouseClick(widget, widget.width/2, widget.height/2, Qt.LeftButton, 0, 1)
+            root.check(widget.opened && fixture.playbackState === state, "disc click opens the panel")
+            widget.close()
+            input.mouseClick(widget, widget.width/2, widget.height/2, Qt.RightButton, 0, 1)
+            root.check(!widget.opened && fixture.playbackState !== state, "disc right click toggles playback")
+            service.update("bar", "mode", "adaptive")
+            break
+          }
+          case 24:
+            root.check(widget.mode !== "disc" && !widget.coverItem.circle && widget.labelItem.visible,
+              "leaving the disc shows a plain cover and the title")
+            service.update("bar", "mode", "disc")
+            fixture.playbackState = 2
+            break
+          case 25: {
+            root.angle = widget.coverItem.rotation
+            break
+          }
+          case 26:
+            root.check(widget.coverItem.rotation === root.angle, "a paused disc stops where it was")
+            fixture.playbackState = 1
             console.log("RUBATO_PASS installed bar")
             Qt.quit()
-          }
         }
       } catch (e) { console.error(e); Qt.exit(1) }
     }

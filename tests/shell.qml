@@ -101,7 +101,7 @@ ShellRoot {
     input.mouseClick(first,40,10,Qt.MiddleButton,0,1)
     check(fixture.volume===0,"middle mute")
     first.close()
-    for (const mode of ["icon","compact"]) {
+    for (const mode of ["icon","disc","compact"]) {
       service.update("bar","mode",mode)
       const state = fixture.playbackState
       input.mouseClick(first,4,14,Qt.LeftButton,0,1)
@@ -671,6 +671,7 @@ ShellRoot {
     for (const page of ["appearance", "bar", "playback", "priority", "interruption", "privacy", "shortcuts", "history", ""]) panel.settingsPage.page = page
     const settings = panel.settingsPage
     settings.page = "bar"
+    check(settings.sections()[0].rows[0][2].includes("disc"), "the disc is offered as a size")
     service.update("bar", "compactBar", true)
     check(settings.read("mode", "bar") === "compact", "old compact switch shows as a size")
     settings.change("mode", "full", "bar")

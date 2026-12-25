@@ -26,14 +26,17 @@ Ui.BarWidget {
   readonly property string mode: Model.mode(prefs.compactBar && geometry.mode !== "icon" ? "compact" : geometry.mode, budget / Style.space(100) * 100, vertical)
   // Without a title to click, or with a play button beside it, a plain click
   // opens the panel. The other button always does the opposite.
+  readonly property bool disc: mode === "disc"
   readonly property bool clickOpens: prefs.primaryAction === "panel"
-    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact"))
+    || (prefs.primaryAction !== "playPause" && (mode === "icon" || mode === "compact" || disc))
   readonly property bool full: mode === "full"
   readonly property string preset: mediaService?.prefs.appearance.preset ?? "fusion"
   Rubato.Tokens { id: tokens; service: root.mediaService; followSystem: true; barInk: root.bar?.barForeground ?? "transparent" }
+  // The cover the layout shows: the turning disc, or the small tile.
+  readonly property var cover: root.disc ? discCover.item : barCover
   readonly property color accent: tokens.accent
   readonly property bool opened: !!mediaService && mediaService.panelOwner === root
-  readonly property alias coverItem: barCover
+  readonly property var coverItem: cover
   readonly property alias labelItem: label
   readonly property alias playItem: transport.playItem
   readonly property alias panel: popup.item
@@ -69,7 +72,7 @@ Ui.BarWidget {
   Component.onDestruction: registered?.unregister(root)
   visible: requestingSettings || (opened && !!panel?.loadedContent?.configuring)
     || (!!session && (session.playing || prefs.showPaused !== false))
-  implicitWidth: !visible ? 0 : mode === "icon" ? barSize : budget
+  implicitWidth: !visible ? 0 : mode === "icon" || disc ? barSize : budget
   implicitHeight: visible ? barSize : 0
   Behavior on implicitWidth {
     enabled: tokens.motion && root.visible && !root.vertical && root.implicitWidth < root.budget
@@ -143,7 +146,7 @@ Ui.BarWidget {
       accent: tokens.accent
       motion: tokens.motion
       anchors.verticalCenter: parent.verticalCenter
-      visible: root.mode !== "icon" && root.mode !== "title" && root.budget >= Style.space(115)
+      visible: !root.disc && root.mode !== "icon" && root.mode !== "title" && root.budget >= Style.space(115)
       width: Math.min(root.barSize,Style.space(19))
       height: width
       radius: tokens.corner(3)
@@ -161,9 +164,35 @@ Ui.BarWidget {
       width: Style.space(16)
       height: width
     }
+    // The disc exists only in its own layout: the animation is never created
+    // for the wide sizes, so nothing turns behind a hidden cover.
+    Loader {
+      id: discCover
+      anchors.verticalCenter: parent.verticalCenter
+      active: root.disc
+      sourceComponent: Rubato.Cover {
+        width: Math.min(root.barSize,Style.space(21))
+        height: width
+        circle: true
+        artwork: root.mediaService?.artwork ?? null
+        accent: tokens.accent
+        // A full turn every 12 seconds: reads as playing without distracting.
+        // Paused mid-turn, a record waits there instead of snapping upright.
+        RotationAnimation on rotation {
+          running: true
+          paused: !(root.visible && tokens.motion && (root.session?.playing ?? false))
+          from: 0
+          to: 360
+          duration: 12000
+          loops: Animation.Infinite
+          easing.type: Easing.Linear
+          direction: RotationAnimation.Clockwise
+        }
+      }
+    }
     Rubato.Label {
       id: label
-      visible: root.mode !== "icon"
+      visible: root.mode !== "icon" && !root.disc
       anchors.verticalCenter: parent.verticalCenter
       width: Math.max(0,Math.min(implicitWidth,root.budget-
         (barCover.visible ? barCover.width+parent.spacing : 0)-(transport.visible ? transport.width+parent.spacing : 0)-
