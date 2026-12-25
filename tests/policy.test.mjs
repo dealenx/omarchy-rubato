@@ -117,6 +117,13 @@ test("malformed and future settings fail closed", () => {
 })
 test("geometry degrades and time labels handle live/long sessions", () => {
   assert.equal(model.mode("full",400,true),"icon")
+  assert.equal(model.mode("title",260,false),"title")
+  assert.equal(model.mode("title",125,false),"title")
+  assert.equal(model.mode("title",400,true),"icon")
+  assert.equal(settings.validate({bar:{mode:"title"}}).bar.mode,"title")
+  assert.equal(settings.validate({}).bar.textOpacity,100)
+  assert.equal(settings.validate({bar:{textOpacity:5}}).bar.textOpacity,40)
+  assert.equal(settings.validate({bar:{textOpacity:"x"}}).bar.textOpacity,100)
   assert.equal(model.mode("adaptive",125,false),"compact")
   assert.equal(model.mode("adaptive",210,false),"artwork")
   assert.equal(model.mode("adaptive",260,false),"full")
